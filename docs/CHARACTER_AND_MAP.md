@@ -1,20 +1,34 @@
-# Character select + teleport map
+# Character select (v2: third-person) + teleport map
 
 Two features added on top of Museum of U V1.0 (Godot 4.7, MIT code).
 
-## 1. Male / female character select
+## 1. "Who are you?" — male / female select, third-person (PUBG-style)
 
-**Where:** Main menu → **New visit**. Two cards, each with a slowly turning
-3D preview of the character, its name and a short description. Click
-**Male visitor** or **Female visitor**, then **Start**.
+**Where:** Main menu → **New visit**. The screen asks **"Who are you?"**
+and shows two big cards — **Male visitor** and **Female visitor** — each
+with a slowly turning 3D preview of the character, its name and a short
+description. Click one, then **Start**. That is the character YOU walk
+the museum as.
 
-**What changes in the game:** the museum is first-person, so there is no
-body on screen most of the time. The chosen character is the body you see
-when you look down (arms, torso, legs, shoes) and the character on the
-New visit screen. The head and hair are hidden in first person so they
-never block the camera. The choice is saved in `user://character.json`
-(next to the saves, in the "Photo Museum" user folder) and applies to every
-new visit until you change it on the New visit screen.
+**Third-person view (default):** you see your whole character from
+behind, like PUBG — head, hair, arms, torso, legs, shoes. The mouse
+orbits the camera around your character, WASD moves you relative to the
+camera, and your character turns to face the direction you walk. Press
+**V** to switch to first-person (head and hair hidden, body visible when
+you look down, exactly like v1); press **V** again to go back to
+third-person. The controls hint lists `V: First / third person`.
+
+**Both characters are always in the museum:** whichever character you
+pick, the OTHER one is standing at the entrance, facing you as you walk
+in — pick the male and the female is waiting there; pick the female and
+the male is waiting there. The companion only stands there: if you
+teleport to another wing with the **M** map, the companion stays at the
+entrance. If you walk far away and come back, the companion is still
+there.
+
+**Your choice is remembered:** it is saved in `user://character.json`
+(next to the saves, in the "Photo Museum" user folder) and applies to
+every new visit until you change it on the New visit screen.
 
 **The characters:** built-in stylized visitors, made from code (no binary
 files, so they work in every build):
@@ -29,7 +43,8 @@ JavaScript browser library — it cannot run inside Godot. The game is ready
 for its output: if a model exists at
 `assets/models/characters/male.glb` or `assets/models/characters/female.glb`
 (`.gltf` or `.obj` also work), that model is used instead of the built-in
-one, automatically scaled to the right height with its feet on the floor.
+one — for the player AND for the entrance companion — automatically scaled
+to the right height with its feet on the floor.
 
 Steps to make one (in a desktop browser, ~10 minutes):
 
@@ -70,7 +85,8 @@ highlighted gold and a **YOU** marker shows where you stand.
 middle of that room's floor. **< Previous wing** / **Next wing >** browse
 other wings — the museum is endless, so you can jump to any wing number,
 including wings you have never visited. The wing's geometry is loaded
-before you are moved, so you never fall through an unloaded floor.
+before you are moved, so you never fall through an unloaded floor. The
+entrance companion stays where it is when you teleport.
 
 **Technical notes**
 
@@ -82,18 +98,29 @@ before you are moved, so you never fall through an unloaded floor.
 - Teleporting far away is safe: `MuseumManager.teleport_player_to()`
   loads the destination wing's chunks first, then raycasts down to find
   the floor before moving the player.
+- The companion is a child of the `MuseumManager`, not of a wing, so it
+  is never unloaded; `rebase_if_needed()` shifts it with the wings so it
+  stays at the entrance even after walking many wings away.
 
 ## Files changed
 
 See `MANIFEST.md` in the project root. No photo loading code was touched,
 no new paid dependencies, and the MIT `LICENSE` file is unchanged.
 
-## How to test on Kali (after re-exporting, see below)
+## How to test on Kali (after re-exporting)
 
-1. Start the game → **New visit** → both character previews turn slowly.
-   Pick **Female visitor** → **Start** → look down: rose dress and legs.
-2. Press **M** → map opens, game paused, your room is gold, **YOU** marker
-   is where you stand. Click **Sculpture Hall** → you appear there.
-3. On the map, click **Next wing** twice and click a room → you teleport
-   to that wing; photos still load on the walls.
-4. Quit, restart, **New visit** → the female choice is remembered.
+1. Start the game → **New visit** → the screen asks **"Who are you?"**
+   and both character previews turn slowly. Pick **Female visitor** →
+   **Start** → you see her from behind (rose dress, long hair) and the
+   **male is standing at the entrance facing you**.
+2. Walk with WASD — she turns to face the direction she walks; move the
+   mouse — the camera orbits around her.
+3. Press **V** → first-person (no body on screen except when you look
+   down). Press **V** again → third-person, whole character visible.
+4. Press **M** → map opens, game paused, your room is gold, **YOU** marker
+   is where you stand. Click **Sculpture Hall** → you appear there; the
+   companion is still at the entrance (walk back or teleport to wing 0
+   Arrival Gallery to check).
+5. Quit, restart, **New visit** → the female choice is remembered.
+6. Repeat with **Male visitor** → the **female** is waiting at the
+   entrance.

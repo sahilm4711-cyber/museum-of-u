@@ -1,8 +1,11 @@
 extends RefCounted
 ## Builds the visible visitor avatar for the player.
 ##
-## The museum is first-person, so the avatar is the body you see when you
-## look down, plus the character shown on the "New visit" screen.
+## The museum is third-person by default (PUBG-style), so the avatar is the
+## character you see and control from behind; press V for the first-person
+## view, where the avatar is the body you see when you look down.
+## The same builder makes the companion: the visitor you did NOT pick,
+## standing at the entrance.
 ##
 ## Two sources, in order:
 ##   1. A real exported model, if one is present in the project at
@@ -34,6 +37,18 @@ static func hide_first_person_parts(avatar: Node3D) -> void:
 		var lowered := node.name.to_lower()
 		if "head" in lowered or "hair" in lowered:
 			node.visible = false
+
+## Show every part again (third-person view: the whole character is visible).
+static func show_all_parts(avatar: Node3D) -> void:
+	for node in avatar.find_children("*", "MeshInstance3D", true, false):
+		node.visible = true
+
+## Turn shadow casting on or off for every mesh of an avatar. Off in
+## third-person, so the head — which sits where the flashlight is — cannot
+## block the flashlight beam.
+static func set_cast_shadows(avatar: Node3D, enabled: bool) -> void:
+	for node in avatar.find_children("*", "MeshInstance3D", true, false):
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static func _load_exported(gender: String) -> Node3D:
 	for directory in MODEL_DIRS:

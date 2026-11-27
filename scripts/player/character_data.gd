@@ -22,6 +22,10 @@ static func save_choice(choice: String) -> String:
 static func display_name(choice: String) -> String:
 	return "Female visitor" if choice == "female" else "Male visitor"
 
+## The character the player did NOT pick: the one standing at the entrance.
+static func other_choice(choice: String) -> String:
+	return "male" if choice == "female" else "female"
+
 static func blurb(choice: String) -> String:
 	if choice == "female":
 		return "Long dark hair, rose top, cream dress. Height 1.68 m."

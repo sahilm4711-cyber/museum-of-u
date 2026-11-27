@@ -3,6 +3,7 @@ class_name MuseumManager
 ## Endless repeating wings with bounded residency and a rebased physical origin.
 const Library = preload("res://scripts/museum/photo_library.gd")
 const Builder = preload("res://scripts/museum/gallery_builder.gd")
+const CharacterModels = preload("res://scripts/player/character_models.gd")
 @export var player: Node3D
 var world_seed := 1930
 var spread_preparation := false
@@ -18,6 +19,9 @@ var frames: Dictionary = {}
 var photo_directory_override := ""
 var initialized := false
 var realization_times: Array[float] = []
+# The other visitor, standing at the entrance. Spawned once per visit by
+# application.gd; never moves (teleporting only moves the player).
+var companion: Node3D = null
 
 func _ready() -> void:
 	world_seed=GameSettings.active_seed()
@@ -80,6 +84,47 @@ func teleport_player_to(target: Vector3) -> bool:
 	player.velocity = Vector3.ZERO
 	player.reset_physics_interpolation()
 	return true
+
+## Spawn the OTHER visitor standing at the museum entrance, facing the
+## arriving player. Tries a few open spots in front of the entrance and
+## falls back to the entrance itself; the spot must have museum floor under
+## it and no wall between it and the entrance. The companion is a child of
+## this manager (not of a wing), so it is never unloaded, and rebase shifts
+## it with the wings so it stays at the entrance.
+func spawn_companion(gender: String, entrance: Vector3, facing_yaw: float) -> void:
+	if companion != null and is_instance_valid(companion):
+		companion.queue_free()
+	companion = null
+	if not is_instance_valid(player):
+		return
+	var model := CharacterModels.build_avatar(gender)
+	model.name = "Companion"
+	var forward := Vector3(-sin(facing_yaw), 0, -cos(facing_yaw))
+	var right := Vector3(-forward.z, 0, forward.x)
+	var space := player.get_world_3d().direct_space_state
+	var spots: Array[Vector3] = [
+		entrance + forward * 2.5,
+		entrance + forward * 1.8,
+		entrance + forward * 1.2,
+		entrance + right * 1.8,
+		entrance - right * 1.8,
+	]
+	for spot in spots:
+		var floor_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 2.0, spot - Vector3.UP * 3.0, 1, [player.get_rid()]))
+		if floor_hit.is_empty() or not floor_hit.collider.is_in_group("museum_floor"):
+			continue
+		var wall_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(entrance + Vector3.UP * 1.0, spot + Vector3.UP * 1.0, 1, [player.get_rid()]))
+		if not wall_hit.is_empty():
+			continue
+		companion = model
+		companion.position = floor_hit.position + Vector3.UP * 0.02
+		companion.rotation.y = facing_yaw + PI
+		add_child(companion)
+		return
+	companion = model
+	companion.position = entrance + Vector3.UP * 0.02
+	companion.rotation.y = facing_yaw + PI
+	add_child(companion)
 
 func required_chunks_at(center: Vector2i) -> Dictionary:
 	var result: Dictionary={}
@@ -164,6 +209,9 @@ func rebase_if_needed() -> void:
 	for wing in _active_chunks.values():
 		wing.position-=offset
 		wing.reset_physics_interpolation()
+	# The companion stands at the entrance, so it moves with the wings.
+	if companion != null and is_instance_valid(companion):
+		companion.position-=offset
 	player.reset_physics_interpolation()
 
 func _process(_delta: float) -> void:

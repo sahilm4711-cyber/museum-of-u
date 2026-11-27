@@ -58,6 +58,11 @@ var _controller_jump := false
 var vr: Node3D = null
 var avatar: Node3D = null
 var teleport_map: CanvasLayer = null
+# Third-person (PUBG-style) camera: a boom behind the character. Default view.
+var third_person := true
+var tpp_arm: SpringArm3D = null
+var tpp_camera: Camera3D = null
+var _facing_yaw := 0.0
 
 var walk_speed: float = WALK_SPEED
 var sprint_speed: float = SPRINT_SPEED
@@ -88,7 +93,22 @@ func _ready() -> void:
 	add_child(flashlight_audio)
 	avatar = CharacterModels.build_avatar(CharacterData.load_choice())
 	add_child(avatar)
-	CharacterModels.hide_first_person_parts(avatar)
+	# Third-person boom: the camera rides a spring arm behind the character,
+	# parented to the neck so it follows the same yaw and pitch as the
+	# first-person camera. The arm extends along +Z (behind the character).
+	tpp_arm = SpringArm3D.new()
+	tpp_arm.name = "TppSpring"
+	tpp_arm.spring_length = 3.4
+	tpp_arm.margin = 0.3
+	neck.add_child(tpp_arm)
+	tpp_camera = Camera3D.new()
+	tpp_camera.name = "TppCamera"
+	tpp_camera.fov = camera.fov
+	tpp_camera.near = 0.05
+	tpp_camera.far = 120.0
+	tpp_arm.add_child(tpp_camera)
+	_facing_yaw = neck.rotation.y
+	set_view_mode(true)
 	teleport_map = TeleportMap.new()
 	teleport_map.name = "TeleportMap"
 	add_child(teleport_map)
@@ -206,6 +226,24 @@ func toggle_teleport_map() -> void:
 	else:
 		teleport_map.open_map(self)
 
+## Switch between third-person (PUBG-style, default) and first-person.
+## In third-person the whole character is visible; in first-person the
+## head and hair are hidden so they never block the camera, exactly as v1.
+func set_view_mode(use_tpp: bool) -> void:
+	third_person = use_tpp
+	if tpp_camera != null:
+		tpp_camera.current = use_tpp
+	if camera != null:
+		camera.current = not use_tpp
+	if avatar != null:
+		if use_tpp:
+			_facing_yaw = avatar.rotation.y
+			CharacterModels.show_all_parts(avatar)
+			CharacterModels.set_cast_shadows(avatar, false)
+		else:
+			CharacterModels.hide_first_person_parts(avatar)
+			CharacterModels.set_cast_shadows(avatar, true)
+
 func _toggle_cursor() -> void:
 	var application := get_tree().root.get_node_or_null("Application")
 	if application and application.has_method("pause_menu"):
@@ -254,6 +292,11 @@ func _input(event: InputEvent) -> void:
 		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
 			toggle_teleport_map()
 
+	# Camera view toggle (V): third-person / first-person
+	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("toggle_camera_view"):
+		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
+			set_view_mode(not third_person)
+
 func _physics_process(delta: float) -> void:
 	if door_prompt != null:
 		door_prompt.hide()
@@ -289,9 +332,17 @@ func _physics_process(delta: float) -> void:
 		collision_shape.position.y = collision_shape.shape.height * 0.5
 
 	neck.position.y = minf(neck.position.y, collision_shape.shape.height - 0.15)
-	# The visible avatar turns with the player's view and squashes when crouching.
+	# The third-person boom follows the same yaw and pitch as the
+	# first-person camera (the arm is a child of the neck, so yaw comes
+	# free; only the pitch needs syncing).
+	if tpp_arm != null:
+		tpp_arm.rotation.x = camera.rotation.x
+	# The visible avatar turns with the player's view in first-person and
+	# squashes when crouching. In third-person its facing is set from the
+	# movement direction below, PUBG-style.
 	if avatar != null:
-		avatar.rotation.y = neck.rotation.y
+		if not third_person:
+			avatar.rotation.y = neck.rotation.y
 		var target_avatar_scale_y := 0.62 if _is_crouching else 1.0
 		avatar.scale.y = lerpf(avatar.scale.y, target_avatar_scale_y, minf(delta * 10.0, 1.0))
 	if game_input.focused and jump_requested and is_on_floor() and not _is_crouching:
@@ -316,6 +367,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.x = lerp(velocity.x, 0.0, delta * 14.0)
 		velocity.z = lerp(velocity.z, 0.0, delta * 14.0)
+
+	# In third-person the character turns to face the direction it moves,
+	# while the camera stays where the mouse put it.
+	if avatar != null and third_person and direction.length() > 0.1:
+		var target_yaw := atan2(-direction.x, -direction.z)
+		_facing_yaw = lerp_angle(_facing_yaw, target_yaw, minf(delta * 10.0, 1.0))
+		avatar.rotation.y = _facing_yaw
 
 	_try_stair_step(Vector3(velocity.x,0,velocity.z) * delta)
 	move_and_slide()

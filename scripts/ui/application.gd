@@ -238,8 +238,8 @@ func new_game() -> void:
 
 func new_game_page() -> void:
 	screen="new"
-	page("New visit")
-	text("Choose your character — the visitor you walk the museum as. It applies to every new visit until you change it here.")
+	page("Who are you?")
+	text("Choose who YOU are — the visitor you will walk the museum as. The other character will be waiting for you at the entrance.")
 	chosen_character = CharacterData.load_choice()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
@@ -259,7 +259,7 @@ func _character_card(gender: String) -> VBoxContainer:
 	preview.stretch = true
 	var viewport := SubViewport.new()
 	viewport.transparent_bg = true
-	viewport.own_world = true
+	viewport.own_world_3d = true
 	viewport.size = Vector2i(280, 320)
 	preview.add_child(viewport)
 	var env := WorldEnvironment.new()
@@ -392,6 +392,15 @@ func start_run(data: Dictionary, fresh:=false) -> void:
 	var player=world.get_node("Player")
 	player.global_position=found.position
 	player.velocity=Vector3.ZERO
+	# The other visitor is always standing at the entrance, whichever
+	# character the player chose. The entrance is the game's canonical
+	# safe spawn (0, 5) — the same spot museum_spawn falls back to — and
+	# the player faces into the museum (neck yaw PI, set by
+	# museum_world.gd), so the companion stands ahead of it, facing the
+	# arriving player.
+	museum_manager.spawn_companion(
+		CharacterData.other_choice(CharacterData.load_choice()),
+		Vector3(0, 0.04, 5), player.neck.rotation.y)
 	if run.has("pose"):
 		Bookmark.restore_pose(player, run.pose)
 	if vr_menu != null: activate_vr_player(player)
