@@ -51,6 +51,51 @@ are generated from GDScript code, so there is nothing extra to upload.
 ## 4.7 headless: new test_emotes.gd — ALL PASS for both choices (female
 ## + male), zero script errors; K take/put-back and walking re-checked
 ## in the same run.
+##
+## What v4.3 changes over v4.2 (Pro, 2026-11-27 22:44 IST: Japanese
+## Virtual Museum plan, stage after the emote keys — the Shiba Inu)
+##
+## Momo the Shiba Inu, a fully GDScript-built 3D dog (no binary assets):
+## new `scripts/animals/shiba_inu.gd` (CharacterBody3D, ~0.45 m at the
+## shoulder) — orange back, cream chest / muzzle / paws, pointed ears
+## (PrismMesh), curled tail in three segments, four legs on pivots with
+## a diagonal trot, floating name label "Momo", woven rest mat.
+## States: idle (breathe + look around), wander (validated waypoints on
+## the arrival-gallery floor: museum floor underneath + a clear straight
+## path; forward raycast + stuck-recovery so it never walks through
+## walls / furniture / paintings and never gets stuck), sit, sleep at
+## the mat, petted (sit + fast wag + head tilt ~3 s), follow (~30 s at
+## 1.2 m, ends if the player gets >20 m away — the dog never teleports
+## after the player). No NavigationRegion3D exists in this project, so
+## wandering uses waypoint validation + raycasts instead of
+## NavigationAgent3D. Real collision (body box): walk around it, never
+## through it. The manager spawns it at the mat off to the side of the
+## entrance (`spawn_dog`, same pattern as `spawn_companion`, rebase
+## shifts it with the wings); application.gd calls it on every new
+## visit. player.gd: a small "E Pet dog" prompt (below the take prompt)
+## and E priority — the dog wins E only within 2.2 m with line of
+## sight; doors are unchanged everywhere else, and the door prompt hides
+## while the dog prompt shows. No new key: E is reused. No change to K,
+## the emotes, the map or the camera. Verified Godot 4.7 headless: new
+## test_dog.gd — ALL PASS (44 checks, choice=female, zero script
+## errors): dog spawns with all model parts + name label + mat, reaches
+## 2 wander destinations inside its rectangle with legs trotting
+## (max swing 0.37) and tail wagging (0.50), sit / sleep poses correct,
+## "E Pet dog" prompt shows and the door prompt hides, one E press pets
+## then follows (timer 29.5 s left), E far away does nothing, door E
+## still opens, K take / put-back still works. v4 regression re-run
+## (female) — ALL PASS, zero script errors. Test caught one real bug:
+## the leg / head / tail pivots live under BodyPivot, but the code first
+## looked them up on the model root — they were null, so the trot, wag
+## and head-look silently never ran. Fixed to look them up under
+## BodyPivot; the trot / wag checks above prove they run now. The test
+## itself was also hardened: a phase advance can no longer sit inside
+## the same frame-check block as an erroring line (a null head lookup
+## stranded the first run in the sleep phase forever).
+## (wing 0) — it does not follow the player to other wings. (2) Sitting
+## / sleeping are body poses (the model pitches and lowers); the physics
+## body stays upright. (3) No bark / eating / drinking / sound yet —
+## states are idle / wander / sit / sleep / petted / follow.
 
 - **Real walk cycle (the main fix):** new `scripts/player/walk_cycle.gd`
   drives the avatars step by step — legs swing alternately from hip

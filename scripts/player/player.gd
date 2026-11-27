@@ -90,6 +90,12 @@ var _held_frame: Node3D = null
 var _held_home := {}
 var _near_frame: Node3D = null
 var _frame_scan_timer := 0.0
+# Momo the Shiba Inu: press E nearby to pet her. See _scan_dog().
+const DOG_REACH := 2.2
+const DOG_SCAN_INTERVAL := 0.15
+var dog_prompt: Label
+var _near_dog: Node3D = null
+var _dog_scan_timer := 0.0
 
 func _ready() -> void:
 	walk_speed = GameSettings.value("player.movement.walk_speed")
@@ -158,6 +164,15 @@ func _ready() -> void:
 	take_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(take_prompt)
 	take_prompt.hide()
+	# "E Pet dog" prompt, below the take prompt. Shown only when Momo
+	# the Shiba Inu is close by with a clear line of sight.
+	dog_prompt = Label.new()
+	dog_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	dog_prompt.position = Vector2(-160, 145)
+	dog_prompt.size = Vector2(320, 32)
+	dog_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	door_layer.add_child(dog_prompt)
+	dog_prompt.hide()
 	if not GameSettings.replay_report.is_empty():
 		restore_bug_pose(GameSettings.replay_report.player)
 
@@ -238,9 +253,52 @@ func _on_controller_action(action: StringName) -> void:
 				interact()
 
 func interact(origin: Node3D = null) -> void:
+	# E-conflict rule: the dog wins when she is close by. Momo wanders
+	# the open entrance area, so a nearby dog is always the thing the
+	# player means to interact with; doors work everywhere else, exactly
+	# as before. The check is proximity + line of sight, so E never pets
+	# through a wall.
+	_scan_dog()
+	if _near_dog != null and is_instance_valid(_near_dog):
+		_near_dog.pet()
+		return
 	var source := camera if origin == null else origin
 	var door := InteriorDoor.target(source, self)
 	if door != null: door.interact()
+
+## Is Momo close enough to pet (within reach, nothing between us)?
+## Scanned a few times a second, like the wall frames.
+func _scan_dog() -> void:
+	_near_dog = null
+	if get_tree() == null or camera == null:
+		return
+	var dog := get_tree().get_first_node_in_group("shiba_dog") as Node3D
+	if dog == null:
+		return
+	var to: Vector3 = dog.global_position - global_position
+	to.y = 0.0
+	if to.length() > DOG_REACH:
+		return
+	var from := camera.global_position
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(from, dog.global_position + Vector3.UP * 0.3, 1, [get_rid()]))
+	if not hit.is_empty() and (hit.collider as Node) != dog:
+		return
+	_near_dog = dog
+
+func _update_dog_prompt(delta: float) -> void:
+	if dog_prompt == null:
+		return
+	dog_prompt.hide()
+	if vr != null or not _cursor_locked or not game_input.focused:
+		return
+	_dog_scan_timer -= delta
+	if _dog_scan_timer <= 0.0:
+		_dog_scan_timer = DOG_SCAN_INTERVAL
+		_scan_dog()
+	if _near_dog != null and is_instance_valid(_near_dog):
+		dog_prompt.text = "E Pet dog"
+		dog_prompt.show()
 
 func toggle_flashlight() -> void:
 	flashlight.visible = not flashlight.visible
@@ -506,7 +564,9 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if door_prompt != null:
 		door_prompt.hide()
-		if vr == null and _cursor_locked and game_input.focused and $UI/HintLabel.is_visible_in_tree():
+		# When Momo is close, her "E Pet dog" prompt wins and the door
+		# prompt stays hidden (see interact(): the dog wins E too).
+		if vr == null and _cursor_locked and game_input.focused and $UI/HintLabel.is_visible_in_tree() and _near_dog == null:
 			var key := "Triangle / Y" if game_input.using_controller() else "E"
 			var door := InteriorDoor.target(camera,self)
 			if door != null:
@@ -596,6 +656,7 @@ func _physics_process(delta: float) -> void:
 	if _emotes.inspect_finished():
 		_facing_yaw = avatar.rotation.y
 	_update_take_prompt(delta)
+	_update_dog_prompt(delta)
 
 	# Head Bob & Footsteps
 	_process_head_bob(delta, direction.length() > 0.1 and is_on_floor(), current_speed)

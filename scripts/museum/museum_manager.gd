@@ -5,6 +5,7 @@ const Library = preload("res://scripts/museum/photo_library.gd")
 const Builder = preload("res://scripts/museum/gallery_builder.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
 const WalkCycle = preload("res://scripts/player/walk_cycle.gd")
+const ShibaInu = preload("res://scripts/animals/shiba_inu.gd")
 @export var player: Node3D
 var world_seed := 1930
 var spread_preparation := false
@@ -24,6 +25,12 @@ var realization_times: Array[float] = []
 # application.gd; never moves (teleporting only moves the player).
 var companion: Node3D = null
 var _companion_walk := WalkCycle.new()
+# Momo the Shiba Inu, living in the entrance area. Spawned once per
+# visit by application.gd, next to the companion; a child of this
+# manager (not of a wing), so it is never unloaded, and rebase shifts
+# it with the wings so it stays at the entrance.
+var dog: Node3D = null
+var _dog_rest_mat: Node3D = null
 
 func _ready() -> void:
 	world_seed=GameSettings.active_seed()
@@ -148,6 +155,48 @@ func swap_companion(gender: String) -> void:
 	companion.set_meta("idle_base_y", companion.position.y)
 	add_child(companion)
 
+## Spawn Momo the Shiba Inu at her resting mat in the arrival gallery.
+## The mat sits off to the side of the entrance (never in the spawn
+## path), on museum floor with no wall between it and the entrance.
+## Falls back to the entrance itself if no open spot is found.
+func spawn_dog(entrance: Vector3) -> void:
+	if dog != null and is_instance_valid(dog):
+		dog.queue_free()
+		dog = null
+	if _dog_rest_mat != null and is_instance_valid(_dog_rest_mat):
+		_dog_rest_mat.queue_free()
+		_dog_rest_mat = null
+	if not is_instance_valid(player):
+		return
+	var forward := Vector3(0, 0, 1)
+	var right := Vector3(1, 0, 0)
+	var space := player.get_world_3d().direct_space_state
+	var spots: Array[Vector3] = [
+		entrance + forward * 1.5 + right * 4.5,
+		entrance + forward * 1.5 - right * 4.5,
+		entrance + forward * 3.0 + right * 4.0,
+		entrance + forward * 3.0 - right * 4.0,
+	]
+	var rest := entrance
+	for spot in spots:
+		var floor_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 2.0, spot - Vector3.UP * 3.0, 1, [player.get_rid()]))
+		if floor_hit.is_empty() or not floor_hit.collider.is_in_group("museum_floor"):
+			continue
+		var wall_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(entrance + Vector3.UP * 1.0, spot + Vector3.UP * 1.0, 1, [player.get_rid()]))
+		if not wall_hit.is_empty():
+			continue
+		rest = floor_hit.position + Vector3.UP * 0.02
+		break
+	dog = ShibaInu.new()
+	dog.name = "Momo"
+	dog.rest_spot = rest
+	dog.position = rest
+	dog.rotation.y = PI * 0.75
+	add_child(dog)
+	_dog_rest_mat = ShibaInu.build_rest_mat()
+	_dog_rest_mat.position = rest
+	add_child(_dog_rest_mat)
+
 func required_chunks_at(center: Vector2i) -> Dictionary:
 	var result: Dictionary={}
 	for index in range(maxi(0,center.y-1),center.y+2): result[Vector2i(0,index)]=true
@@ -234,6 +283,11 @@ func rebase_if_needed() -> void:
 	# The companion stands at the entrance, so it moves with the wings.
 	if companion != null and is_instance_valid(companion):
 		companion.position-=offset
+	# Momo lives at the entrance too, with her resting mat.
+	if dog != null and is_instance_valid(dog):
+		dog.shift_origin(offset)
+	if _dog_rest_mat != null and is_instance_valid(_dog_rest_mat):
+		_dog_rest_mat.position-=offset
 	player.reset_physics_interpolation()
 
 func _process(_delta: float) -> void:

@@ -26,6 +26,40 @@ moment you move, the pose ends and the legs go back to walking. They
 work for both the male and the female character, in first- and
 third-person, and while holding a frame.
 
+## 0b. NEW in v4.3 — Momo the Shiba Inu dog
+
+A Shiba Inu lives in the entrance area of the museum. Her name is
+**Momo** — you can see it floating above her — and she rests on a woven
+mat off to the side of the arrival gallery, never in the way of the
+entrance. She is built from code like the visitor characters (orange
+back, cream chest and muzzle, pointed ears, curled tail, four legs with
+paws), so there is nothing extra to download.
+
+**What she does on her own:** Momo wanders the arrival gallery,
+walking from place to place with a real diagonal trot, stopping to look
+around, sometimes sitting down, and sometimes walking home to her mat
+for a nap. She never walks through walls, furniture or paintings, and
+she never gets stuck — if something blocks her she picks a new place
+to go. Her tail wags slowly when she is calm.
+
+**Pet her — press E:** walk up to Momo and the game shows **"E Pet
+dog"**. Press **E once** and she sits down, wags her tail fast and
+tilts her head happily. Then she follows you around the entrance area
+for about 30 seconds, keeping a little distance, before wandering off
+again on her own. Pet her again and the 30 seconds start over.
+
+**The E key rule (E is shared with doors):** the dog wins E **only
+when she is close by** (within about 2 metres, with nothing between
+you and her). Everywhere else, E opens and closes doors exactly as
+before — nothing about doors changed. So you can never pet Momo
+through a wall, and you can never accidentally open a door while
+trying to pet her.
+
+**Other things to know:** Momo has real collision — you can walk
+around her but never through her, and she walks around you too. If
+you teleport to another wing, she stays at the entrance and waits;
+she never teleports after you.
+
 ## 0. NEW in v4 — real walking, step by step + take a frame in hand
 
 **Real walk cycle:** the character no longer glides with stiff legs.

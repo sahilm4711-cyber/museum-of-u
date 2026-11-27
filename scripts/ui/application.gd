@@ -438,6 +438,8 @@ func start_run(data: Dictionary, fresh:=false) -> void:
 	museum_manager.spawn_companion(
 		CharacterData.other_choice(CharacterData.load_choice()),
 		Vector3(0, 0.04, 5), player.neck.rotation.y)
+	# Momo the Shiba Inu lives at her mat in the arrival gallery.
+	museum_manager.spawn_dog(Vector3(0, 0.04, 5))
 	if run.has("pose"):
 		Bookmark.restore_pose(player, run.pose)
 	if vr_menu != null: activate_vr_player(player)
