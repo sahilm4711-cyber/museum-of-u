@@ -7,6 +7,8 @@ const Thumbnail=preload("res://scripts/ui/menu_thumbnail.gd")
 const Validator=preload("res://scripts/session/playable_spawn.gd")
 const CreditsMenu = preload("res://scripts/ui/credits_menu.gd")
 const PhotoFolders = preload("res://scripts/museum/photo_folders.gd")
+const CharacterData = preload("res://scripts/player/character_data.gd")
+const CharacterModels = preload("res://scripts/player/character_models.gd")
 var photo_setup_task := -1
 var photos_path := ""
 var saves:=Store.new()
@@ -55,6 +57,9 @@ var vr_tracking_lost := 0.0
 var auto_vr_pending := true
 var auto_vr_wait := 0.0
 var vr_defaults_applied := false
+var chosen_character: String = ""
+var preview_male: Node3D
+var preview_female: Node3D
 
 
 func _ready() -> void:
@@ -234,8 +239,72 @@ func new_game() -> void:
 func new_game_page() -> void:
 	screen="new"
 	page("New visit")
+	text("Choose your character — the visitor you walk the museum as. It applies to every new visit until you change it here.")
+	chosen_character = CharacterData.load_choice()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	content.add_child(row)
+	row.add_child(_character_card("male"))
+	row.add_child(_character_card("female"))
 	accent(button("Start",start_new))
 	button("Back",main_menu)
+
+## One character option: a slowly turning 3D preview, a select button and a
+## short description. The preview renders the same avatar the game uses.
+func _character_card(gender: String) -> VBoxContainer:
+	var card := VBoxContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var preview := SubViewportContainer.new()
+	preview.custom_minimum_size = Vector2(280, 320)
+	preview.stretch = true
+	var viewport := SubViewport.new()
+	viewport.transparent_bg = true
+	viewport.own_world = true
+	viewport.size = Vector2i(280, 320)
+	preview.add_child(viewport)
+	var env := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.10, 0.12, 0.11)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.9, 0.9, 0.85)
+	environment.ambient_light_energy = 0.9
+	env.environment = environment
+	viewport.add_child(env)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-40, -30, 0)
+	light.light_energy = 1.2
+	viewport.add_child(light)
+	var avatar := CharacterModels.build_avatar(gender)
+	viewport.add_child(avatar)
+	var camera := Camera3D.new()
+	camera.current = true
+	camera.position = Vector3(0, 1.15, 2.7)
+	camera.rotation = Vector3(-0.07, 0, 0)
+	viewport.add_child(camera)
+	if gender == "male":
+		preview_male = avatar
+	else:
+		preview_female = avatar
+	card.add_child(preview)
+	var select := Button.new()
+	select.text = ("✓ " if chosen_character == gender else "") + CharacterData.display_name(gender)
+	select.custom_minimum_size = Vector2(0, 48)
+	select.pressed.connect(func() -> void: _choose_character(gender))
+	card.add_child(select)
+	var blurb := Label.new()
+	blurb.text = CharacterData.blurb(gender)
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(blurb)
+	return card
+
+func _choose_character(gender: String) -> void:
+	chosen_character = gender
+	var problem := CharacterData.save_choice(gender)
+	if not problem.is_empty():
+		notice("Could not save character choice: " + problem)
+		return
+	new_game_page()
 
 func start_new() -> void:
 	if not Store.valid_name(run_name): notice("Enter a run name of 1–80 characters."); return
@@ -654,6 +723,11 @@ func file_dialog(saving: bool, selected: Callable) -> void:
 	dialog.popup_centered_ratio(0.75)
 
 func _process(delta: float) -> void:
+	if screen == "new":
+		if is_instance_valid(preview_male):
+			preview_male.rotation.y += delta * 0.6
+		if is_instance_valid(preview_female):
+			preview_female.rotation.y += delta * 0.6
 	if auto_vr_pending:
 		auto_vr_wait -= delta
 		if auto_vr_wait <= 0.0:

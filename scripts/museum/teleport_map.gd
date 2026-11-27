@@ -1,0 +1,222 @@
+extends CanvasLayer
+## In-game teleport map, opened with M.
+##
+## Draws the real room layout of a wing from GalleryPlan (never a hardcoded
+## layout) as clickable room buttons, and teleports the player to the room
+## the player clicks. The game pauses while the map is open. Any wing can be
+## browsed with the Prev / Next buttons, including wings that are not loaded
+## yet: the plan is generated from the same seed, and the museum loads the
+## wing's geometry before the player is moved there.
+const Plan = preload("res://scripts/museum/gallery_plan.gd")
+
+const MAP_SIZE := Vector2(880, 540)
+
+var _player: Node3D
+var _manager: Node
+var _open := false
+var _wing := 0
+var _seed := 1930
+var _annexes := false
+var _bounds := Rect2()
+
+var _title: Label
+var _wing_label: Label
+var _prev_button: Button
+var _next_button: Button
+var _map_area: Control
+var _you_marker: ColorRect
+var _you_label: Label
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 200
+	visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.09, 0.09, 0.08, 0.98)
+	style.set_border_width_all(2)
+	style.border_color = Color("e7bb67")
+	style.content_margin_left = 20
+	style.content_margin_right = 20
+	style.content_margin_top = 16
+	style.content_margin_bottom = 16
+	panel.add_theme_stylebox_override("panel", style)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 10)
+	panel.add_child(layout)
+	_title = Label.new()
+	_title.add_theme_font_size_override("font_size", 30)
+	layout.add_child(_title)
+	var wing_row := HBoxContainer.new()
+	wing_row.add_theme_constant_override("separation", 12)
+	layout.add_child(wing_row)
+	_prev_button = Button.new()
+	_prev_button.text = "< Previous wing"
+	_prev_button.pressed.connect(func() -> void: _show_wing(_wing - 1))
+	wing_row.add_child(_prev_button)
+	_wing_label = Label.new()
+	_wing_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wing_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wing_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	wing_row.add_child(_wing_label)
+	_next_button = Button.new()
+	_next_button.text = "Next wing >"
+	_next_button.pressed.connect(func() -> void: _show_wing(_wing + 1))
+	wing_row.add_child(_next_button)
+	_map_area = Control.new()
+	_map_area.custom_minimum_size = MAP_SIZE
+	_map_area.clip_contents = true
+	layout.add_child(_map_area)
+	_you_marker = ColorRect.new()
+	_you_marker.color = Color("e7bb67")
+	_you_marker.size = Vector2(12, 12)
+	_you_marker.visible = false
+	_map_area.add_child(_you_marker)
+	_you_label = Label.new()
+	_you_label.text = "YOU"
+	_you_label.add_theme_color_override("font_color", Color("e7bb67"))
+	_you_label.add_theme_font_size_override("font_size", 13)
+	_you_label.visible = false
+	_map_area.add_child(_you_label)
+	var hint := Label.new()
+	hint.text = "Click a room to teleport there. M or Esc closes the map."
+	hint.add_theme_color_override("font_color", Color("aaa08c"))
+	layout.add_child(hint)
+	var close_button := Button.new()
+	close_button.text = "Close map"
+	close_button.pressed.connect(close_map)
+	layout.add_child(close_button)
+
+func is_open() -> bool:
+	return _open
+
+func open_map(player: Node3D) -> void:
+	if _open:
+		return
+	_player = player
+	_manager = player.get_parent().get_node_or_null("ChunkManager")
+	if _manager == null:
+		return
+	_seed = GameSettings.active_seed()
+	_annexes = bool(GameSettings.value("layout.museum_annexes"))
+	_wing = _manager.world_to_chunk_coords(player.global_position).y
+	_open = true
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	player._cursor_locked = false
+	_rebuild()
+
+func close_map() -> void:
+	if not _open:
+		return
+	_open = false
+	visible = false
+	get_tree().paused = false
+	if is_instance_valid(_player):
+		_player._cursor_locked = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _input(event: InputEvent) -> void:
+	if not _open:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.is_action_pressed("open_map") or event.is_action_pressed("ui_cancel"):
+			close_map()
+			get_viewport().set_input_as_handled()
+
+func _show_wing(wing: int) -> void:
+	_wing = maxi(0, wing)
+	_rebuild()
+
+func _plan_for(wing: int) -> RefCounted:
+	var loaded: Dictionary = _manager.active_chunks_snapshot()
+	for coord in loaded:
+		if coord.y == wing:
+			return (loaded[coord] as Node3D).get_meta("plan")
+	return Plan.new().create(wing, _seed, _annexes)
+
+func _wing_origin_z(wing: int) -> float:
+	return (wing - _manager.origin_wing) * Plan.STRIDE + (Plan.STRIDE if wing % 2 == 1 else 0.0)
+
+func _global_rect(wing: int, rect: Rect2) -> Rect2:
+	var origin_z := _wing_origin_z(wing)
+	if wing % 2 == 1:
+		return Rect2(-rect.end.x, origin_z - rect.end.y, rect.size.x, rect.size.y)
+	return Rect2(rect.position.x, origin_z + rect.position.y, rect.size.x, rect.size.y)
+
+func _to_screen(point: Vector2) -> Vector2:
+	return Vector2(
+		(point.x - _bounds.position.x) / _bounds.size.x * MAP_SIZE.x,
+		(point.y - _bounds.position.y) / _bounds.size.y * MAP_SIZE.y)
+
+func _rebuild() -> void:
+	for child in _map_area.get_children():
+		if child != _you_marker and child != _you_label:
+			child.queue_free()
+	_title.text = "Museum map — Wing %d" % _wing
+	_wing_label.text = "Wing %d of an endless museum" % _wing
+	_prev_button.disabled = _wing <= 0
+	var plan := _plan_for(_wing)
+	_bounds = Rect2()
+	var first := true
+	var room_rects: Array = []
+	for room in plan.rooms:
+		for rect in room.rects:
+			var global_rect := _global_rect(_wing, rect)
+			room_rects.append({"room": room, "rect": global_rect})
+			_bounds = global_rect if first else _bounds.merge(global_rect)
+			first = false
+	_bounds = _bounds.grow(3.0)
+	var current_room := -1
+	if is_instance_valid(_player) and _manager.world_to_chunk_coords(_player.global_position).y == _wing:
+		var wing_node: Node3D = _manager.active_chunks_snapshot().get(Vector2i(0, _wing))
+		if wing_node != null:
+			current_room = plan.room_id_at(wing_node.to_local(_player.global_position))
+	for entry in room_rects:
+		var room: Dictionary = entry.room
+		var rect: Rect2 = entry.rect
+		var top_left := _to_screen(rect.position)
+		var bottom_right := _to_screen(rect.end)
+		var button := Button.new()
+		button.text = str(room.name)
+		button.clip_text = true
+		button.add_theme_font_size_override("font_size", 13)
+		button.position = top_left
+		button.size = bottom_right - top_left
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = Color(0.17, 0.23, 0.22) if int(room.id) != current_room else Color(0.35, 0.27, 0.12)
+		normal.set_border_width_all(1)
+		normal.border_color = Color("e7bb67") if int(room.id) == current_room else Color(0.45, 0.42, 0.35)
+		button.add_theme_stylebox_override("normal", normal)
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = Color(0.24, 0.35, 0.33)
+		button.add_theme_stylebox_override("hover", hover)
+		# rect is already in world metres (x, z); teleport to its centre.
+		var center := Vector3(rect.get_center().x, 0.04, rect.get_center().y)
+		button.pressed.connect(_teleport_to.bind(center))
+		_map_area.add_child(button)
+	_map_area.move_child(_you_marker, _map_area.get_child_count() - 1)
+	_map_area.move_child(_you_label, _map_area.get_child_count() - 1)
+	if is_instance_valid(_player) and _manager.world_to_chunk_coords(_player.global_position).y == _wing:
+		var at := _to_screen(Vector2(_player.global_position.x, _player.global_position.z))
+		_you_marker.position = at - Vector2(6, 6)
+		_you_label.position = at + Vector2(10, -8)
+		_you_marker.visible = true
+		_you_label.visible = true
+	else:
+		_you_marker.visible = false
+		_you_label.visible = false
+
+func _teleport_to(target: Vector3) -> void:
+	close_map()
+	if _manager != null:
+		_manager.teleport_player_to(target)

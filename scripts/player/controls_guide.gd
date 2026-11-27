@@ -19,7 +19,7 @@ func _refresh() -> void:
 	if game_input.using_controller():
 		text = "Controller: Left stick: Move | Right stick: Look\nCross / A: Jump | Circle / B: Hold crouch\nL3 or L1 / LB: Hold sprint | Square / X: Flashlight\nTriangle / Y: Open / close door | Options / Start: Cursor / resume replay\nShare / Back: Screenshot | L2 + R2: Bug report\nTrackpad click: Debug OSD"
 	else:
-		text = "WASD: Move | Shift: Sprint\nC / Ctrl: Crouch | F: Flashlight | Space: Jump\nE: Open / close door\nEsc / Left click: Release / capture mouse"
+		text = "WASD: Move | Shift: Sprint\nC / Ctrl: Crouch | F: Flashlight | Space: Jump\nE: Open / close door | M: Teleport map\nEsc / Left click: Release / capture mouse"
 	if get_tree().root.has_node("Application"):
 		text = text.replace("Options / Start: Cursor / resume replay", "Options / Start: Pause menu").replace("Esc / Left click: Release / capture mouse", "Esc: Pause menu")
 	text += "\nF11: Fullscreen | P: Screenshot"

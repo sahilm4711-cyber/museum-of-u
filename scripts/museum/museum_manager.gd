@@ -43,6 +43,44 @@ func _catalog_ready() -> void:
 func world_to_chunk_coords(pos: Vector3) -> Vector2i:
 	return Vector2i(0,maxi(0,origin_wing+floori(pos.z/Builder.STRIDE)))
 
+func current_wing() -> int:
+	return world_to_chunk_coords(player.global_position).y
+
+func wing_origin_z(wing_index: int) -> float:
+	return (wing_index - origin_wing) * Builder.STRIDE + (Builder.STRIDE if wing_index % 2 == 1 else 0.0)
+
+## The GalleryPlan of a wing: the loaded one when the wing is present,
+## otherwise freshly generated from the same seed (plans are deterministic).
+func wing_plan(wing_index: int) -> RefCounted:
+	var chunks := active_chunks_snapshot()
+	for coord in chunks:
+		if coord.y == wing_index:
+			return (chunks[coord] as Node3D).get_meta("plan")
+	return Builder.Plan.new().create(wing_index, world_seed, GameSettings.value("layout.museum_annexes"))
+
+## Move the player to a world position (used by the teleport map). Loads the
+## wing around the target first, then drops the player onto the floor under
+## the target point. Returns false when there is no player to move.
+func teleport_player_to(target: Vector3) -> bool:
+	if not is_instance_valid(player):
+		return false
+	var coord := world_to_chunk_coords(target)
+	_last_player_chunk = coord
+	_update_chunks(true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(player):
+		return false
+	var query := PhysicsRayQueryParameters3D.create(target + Vector3.UP * 2.0, target - Vector3.UP * 3.0, 1, [player.get_rid()])
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(query)
+	var at := target + Vector3.UP * 0.04
+	if not hit.is_empty() and hit.collider.is_in_group("museum_floor"):
+		at = hit.position + Vector3.UP * 0.04
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	return true
+
 func required_chunks_at(center: Vector2i) -> Dictionary:
 	var result: Dictionary={}
 	for index in range(maxi(0,center.y-1),center.y+2): result[Vector2i(0,index)]=true

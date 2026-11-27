@@ -6,6 +6,9 @@ var flashlight_sound_events := 0
 var door_prompt: Label
 
 const InputRouter = preload("res://scripts/player/input_router.gd")
+const CharacterData = preload("res://scripts/player/character_data.gd")
+const CharacterModels = preload("res://scripts/player/character_models.gd")
+const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
 @onready var game_input: InputRouter = get_node("/root/GameInput")
 
 
@@ -53,6 +56,8 @@ var footstep_sounds: Array[AudioStream] = [
 var _cursor_locked: bool = true
 var _controller_jump := false
 var vr: Node3D = null
+var avatar: Node3D = null
+var teleport_map: CanvasLayer = null
 
 var walk_speed: float = WALK_SPEED
 var sprint_speed: float = SPRINT_SPEED
@@ -81,6 +86,12 @@ func _ready() -> void:
 	flashlight_audio = AudioStreamPlayer.new()
 	flashlight_audio.bus = "Settings_impacts"
 	add_child(flashlight_audio)
+	avatar = CharacterModels.build_avatar(CharacterData.load_choice())
+	add_child(avatar)
+	CharacterModels.hide_first_person_parts(avatar)
+	teleport_map = TeleportMap.new()
+	teleport_map.name = "TeleportMap"
+	add_child(teleport_map)
 	stamina = max_stamina
 	footstep_audio.bus = "Settings_footsteps"
 	game_input.device_changed.connect(_on_input_device_changed)
@@ -113,6 +124,8 @@ func _start_vr() -> void:
 	add_child(adapter)
 	if adapter.active:
 		vr = adapter
+		if avatar != null:
+			avatar.hide()
 	else:
 		adapter.queue_free()
 
@@ -185,6 +198,14 @@ func toggle_flashlight() -> void:
 		flashlight_audio.play()
 		flashlight_sound_events += 1
 
+func toggle_teleport_map() -> void:
+	if teleport_map == null:
+		return
+	if teleport_map.is_open():
+		teleport_map.close_map()
+	else:
+		teleport_map.open_map(self)
+
 func _toggle_cursor() -> void:
 	var application := get_tree().root.get_node_or_null("Application")
 	if application and application.has_method("pause_menu"):
@@ -228,6 +249,11 @@ func _input(event: InputEvent) -> void:
 		if flashlight:
 			toggle_flashlight()
 
+	# Teleport map (M)
+	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("open_map"):
+		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
+			toggle_teleport_map()
+
 func _physics_process(delta: float) -> void:
 	if door_prompt != null:
 		door_prompt.hide()
@@ -263,6 +289,11 @@ func _physics_process(delta: float) -> void:
 		collision_shape.position.y = collision_shape.shape.height * 0.5
 
 	neck.position.y = minf(neck.position.y, collision_shape.shape.height - 0.15)
+	# The visible avatar turns with the player's view and squashes when crouching.
+	if avatar != null:
+		avatar.rotation.y = neck.rotation.y
+		var target_avatar_scale_y := 0.62 if _is_crouching else 1.0
+		avatar.scale.y = lerpf(avatar.scale.y, target_avatar_scale_y, minf(delta * 10.0, 1.0))
 	if game_input.focused and jump_requested and is_on_floor() and not _is_crouching:
 		velocity.y = jump_velocity
 
