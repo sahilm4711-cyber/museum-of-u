@@ -1,6 +1,33 @@
-# Character select (v2: third-person) + teleport map
+# Character select (v3: on-screen MAP + CHARACTER buttons) + teleport map
 
 Two features added on top of Museum of U V1.0 (Godot 4.7, MIT code).
+
+## 0. NEW in v3 — MAP and CHARACTER buttons on screen
+
+While you are walking in the museum you can now **see** two big buttons
+at the top right of the screen: **MAP** and **CHARACTER**.
+
+- **MAP** — opens the same teleport map as the **M** key. The map lists
+  **every room in the wing** as a labelled button — Arrival Gallery,
+  Sculpture Hall, Garden Lounge, Cross Gallery, Back Hall, Storage,
+  Preparation, the annex Collection Gallery (Northlight Studio / Print
+  Cabinet / Park Loggia), Plant Room and Pipe Passage — **any room, tap
+  it and you appear in the middle of its floor**. Your current room is
+  gold, a **YOU** marker shows where you stand, and **< Previous wing** /
+  **Next wing >** browse other wings.
+- **CHARACTER** — pauses the game and re-opens the **"Who are you?"**
+  Male / Female select (with the turning 3D previews). Pick the other
+  character and **you become that character, and the entrance companion
+  becomes the one you were** — the companion stays standing at the
+  entrance in the same spot. **Back to museum** resumes the game. Your
+  choice is saved, so the next visit starts as the character you picked.
+
+**How to tap the buttons:** while you walk, the mouse is captured for
+looking around, so a click cannot reach a button straight away. **Click
+once anywhere to free the mouse, then tap MAP or CHARACTER.** Clicking
+empty space again locks the mouse back for looking around. (On a touch
+screen, tap the button directly.) The buttons hide while the map, the
+menu or the character select is open, and in VR.
 
 ## 1. "Who are you?" — male / female select, third-person (PUBG-style)
 
@@ -71,8 +98,8 @@ built-in characters in this repo are original code, not MakeHuman data.
 
 ## 2. Teleport map
 
-**Key: M** (also listed in the controls hint, top right). The game pauses
-and a map of the current wing opens.
+**Button: MAP (top right) or key: M** (also listed in the controls
+hint, top right). The game pauses and a map of the current wing opens.
 
 **What you see:** every room of the wing as a labelled button, drawn in
 its real position and size from the same `GalleryPlan` data that builds
@@ -124,3 +151,10 @@ no new paid dependencies, and the MIT `LICENSE` file is unchanged.
 5. Quit, restart, **New visit** → the female choice is remembered.
 6. Repeat with **Male visitor** → the **female** is waiting at the
    entrance.
+7. While walking, look at the top right: the **MAP** and **CHARACTER**
+   buttons are there. Click once to free the mouse, then tap **MAP** →
+   the map opens with every room; tap the annex room
+   (Northlight Studio / Print Cabinet / Park Loggia) → you appear
+   there. Tap **CHARACTER** → the "Who are you?" select opens; pick
+   **Male visitor** → you are now the male, the **female is standing at
+   the entrance**, then **Back to museum** resumes the game.

@@ -58,6 +58,7 @@ var auto_vr_pending := true
 var auto_vr_wait := 0.0
 var vr_defaults_applied := false
 var chosen_character: String = ""
+var _ingame_character_change := false
 var preview_male: Node3D
 var preview_female: Node3D
 
@@ -238,6 +239,7 @@ func new_game() -> void:
 
 func new_game_page() -> void:
 	screen="new"
+	_ingame_character_change = false
 	page("Who are you?")
 	text("Choose who YOU are — the visitor you will walk the museum as. The other character will be waiting for you at the entrance.")
 	chosen_character = CharacterData.load_choice()
@@ -304,7 +306,42 @@ func _choose_character(gender: String) -> void:
 	if not problem.is_empty():
 		notice("Could not save character choice: " + problem)
 		return
-	new_game_page()
+	if _ingame_character_change:
+		_apply_character_choice(gender)
+		open_character_select()
+	else:
+		new_game_page()
+
+## Re-open the "Who are you?" select in the middle of a visit (HUD
+## CHARACTER button). Pauses the game like the pause menu; picking a
+## character swaps the player AND the entrance companion, then Back to
+## museum resumes. The New visit screen is untouched by this.
+func open_character_select() -> void:
+	if loading or not is_instance_valid(world): return
+	if screen == "playing": paused_thumbnail = capture_play()
+	get_tree().paused = true
+	world.get_node("Player")._cursor_locked = false
+	screen = "change_character"
+	_ingame_character_change = true
+	page("Who are you?")
+	text("Choose who YOU are — the visitor you will walk the museum as. The other character will be waiting for you at the entrance.")
+	chosen_character = CharacterData.load_choice()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	content.add_child(row)
+	row.add_child(_character_card("male"))
+	row.add_child(_character_card("female"))
+	button("Back to museum", resume)
+
+## Apply a mid-visit character change: the player becomes the chosen
+## character and the entrance companion becomes the other one, standing
+## in exactly the same spot.
+func _apply_character_choice(gender: String) -> void:
+	if not is_instance_valid(world): return
+	var player = world.get_node("Player")
+	player.switch_character(gender)
+	var manager = world.get_node("ChunkManager")
+	manager.swap_companion(CharacterData.other_choice(gender))
 
 func start_new() -> void:
 	if not Store.valid_name(run_name): notice("Enter a run name of 1–80 characters."); return
@@ -483,6 +520,7 @@ func pause_menu() -> void:
 func resume() -> void:
 	if loading or not is_instance_valid(world): return
 	screen="playing"
+	_ingame_character_change = false
 	surface.hide()
 	backdrop.hide()
 	game_input.set_meta("menu_context",false)
@@ -558,6 +596,7 @@ func return_main() -> void:
 	if is_instance_valid(world): world.free()
 	world=null
 	memory.end()
+	_ingame_character_change = false
 	if get_tree().has_meta("door_states"): get_tree().remove_meta("door_states")
 	GameSettings.end_run()
 	GameSettings.presentation(preferences)
@@ -732,7 +771,7 @@ func file_dialog(saving: bool, selected: Callable) -> void:
 	dialog.popup_centered_ratio(0.75)
 
 func _process(delta: float) -> void:
-	if screen == "new":
+	if screen == "new" or screen == "change_character":
 		if is_instance_valid(preview_male):
 			preview_male.rotation.y += delta * 0.6
 		if is_instance_valid(preview_female):

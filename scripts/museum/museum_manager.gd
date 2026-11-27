@@ -126,6 +126,23 @@ func spawn_companion(gender: String, entrance: Vector3, facing_yaw: float) -> vo
 	companion.rotation.y = facing_yaw + PI
 	add_child(companion)
 
+## Swap the entrance companion to another character, keeping it standing
+## in exactly the same spot (used when the player changes character
+## mid-visit from the HUD CHARACTER button).
+func swap_companion(gender: String) -> void:
+	if companion == null or not is_instance_valid(companion):
+		return
+	var spot := companion.position
+	var facing := companion.rotation.y
+	companion.queue_free()
+	companion = null
+	var model := CharacterModels.build_avatar(gender)
+	model.name = "Companion"
+	companion = model
+	companion.position = spot
+	companion.rotation.y = facing
+	add_child(companion)
+
 func required_chunks_at(center: Vector2i) -> Dictionary:
 	var result: Dictionary={}
 	for index in range(maxi(0,center.y-1),center.y+2): result[Vector2i(0,index)]=true

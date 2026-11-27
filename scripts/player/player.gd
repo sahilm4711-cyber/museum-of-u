@@ -9,6 +9,7 @@ const InputRouter = preload("res://scripts/player/input_router.gd")
 const CharacterData = preload("res://scripts/player/character_data.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
 const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
+const HudButtons = preload("res://scripts/player/hud_buttons.gd")
 @onready var game_input: InputRouter = get_node("/root/GameInput")
 
 
@@ -58,6 +59,7 @@ var _controller_jump := false
 var vr: Node3D = null
 var avatar: Node3D = null
 var teleport_map: CanvasLayer = null
+var hud_buttons: Control = null
 # Third-person (PUBG-style) camera: a boom behind the character. Default view.
 var third_person := true
 var tpp_arm: SpringArm3D = null
@@ -112,6 +114,12 @@ func _ready() -> void:
 	teleport_map = TeleportMap.new()
 	teleport_map.name = "TeleportMap"
 	add_child(teleport_map)
+	# Always-visible MAP / CHARACTER buttons on the HUD (top right).
+	# A child of $UI, so VR hides them together with the rest of the HUD.
+	hud_buttons = HudButtons.new()
+	hud_buttons.name = "HudButtons"
+	get_node("UI").add_child(hud_buttons)
+	hud_buttons.setup(self)
 	stamina = max_stamina
 	footstep_audio.bus = "Settings_footsteps"
 	game_input.device_changed.connect(_on_input_device_changed)
@@ -226,6 +234,23 @@ func toggle_teleport_map() -> void:
 	else:
 		teleport_map.open_map(self)
 
+## Swap the visible character mid-visit (from the HUD CHARACTER button):
+## rebuild the player avatar as the chosen gender and keep the current
+## view mode (whole character in TPP, head/hair hidden in FPP).
+func switch_character(gender: String) -> void:
+	if avatar != null and is_instance_valid(avatar):
+		avatar.queue_free()
+	avatar = CharacterModels.build_avatar(gender)
+	add_child(avatar)
+	avatar.rotation.y = _facing_yaw if third_person else neck.rotation.y
+	set_view_mode(third_person)
+
+## Open the "Who are you?" select during play (HUD CHARACTER button).
+func open_character_select() -> void:
+	var application := get_tree().root.get_node_or_null("Application")
+	if application != null and application.has_method("open_character_select"):
+		application.open_character_select()
+
 ## Switch between third-person (PUBG-style, default) and first-person.
 ## In third-person the whole character is visible; in first-person the
 ## head and hair are hidden so they never block the camera, exactly as v1.
@@ -267,6 +292,13 @@ func _input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT and not _cursor_locked:
 			_cursor_locked = true
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		elif event.button_index == MOUSE_BUTTON_LEFT and _cursor_locked:
+			# First click frees the mouse so the MAP / CHARACTER buttons
+			# on the HUD can be tapped (a captured mouse cannot reach
+			# them). Clicking empty space while the mouse is free locks
+			# it again for looking around.
+			_cursor_locked = false
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	# Mouse look
 	if event is InputEventMouseMotion:
