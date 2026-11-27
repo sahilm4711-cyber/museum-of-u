@@ -14,9 +14,15 @@ are generated from GDScript code, so there is nothing extra to upload.
 ## like stuck legs; and add: walk up to a frame, press S, character takes
 ## the frame in hand")
 ##
-## Final flow, corrected by Pro (2026-11-27 21:16 IST): SINGLE S press
-## only — NOT double-press, NO mouse click. Press S once near a frame to
-## take it; press S once more while holding it to set it back in the wall.
+## What v4.1 changes over v4 (Pro, 2026-11-27 21:50 IST: "change the key
+## of taken frames and make the key (k)")
+##
+## The take-frame key is now **K, not S**. Press K once near a frame to
+## take it; press K once more while holding it to set it back in the wall.
+## S is free again — it only walks backwards. K is not bound to anything
+## else in the game. Prompts, the on-screen controls hint and the docs all
+## say K now. Verified Godot 4.7 headless: v4 test suite with K — ALL PASS
+## for both choices (female + male), zero script errors.
 
 - **Real walk cycle (the main fix):** new `scripts/player/walk_cycle.gd`
   drives the avatars step by step — legs swing alternately from hip

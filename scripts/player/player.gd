@@ -78,7 +78,7 @@ var max_stamina: float = MAX_STAMINA
 var invert_y: bool = false
 # Procedural walk cycle (legs step, arms swing, body bobs).
 var _walk_cycle := WalkCycle.new()
-# Take a photo frame in hand: press S once. See _on_take_key_pressed().
+# Take a photo frame in hand: press K once. See _on_take_key_pressed().
 const FRAME_REACH := 2.2
 const FRAME_SCAN_INTERVAL := 0.15
 var take_prompt: Label
@@ -146,7 +146,7 @@ func _ready() -> void:
 	door_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(door_prompt)
 	door_prompt.hide()
-	# "Press S to take this frame" prompt, below the door prompt.
+	# "Press K to take this frame" prompt, below the door prompt.
 	take_prompt = Label.new()
 	take_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	take_prompt.position = Vector2(-160, 90)
@@ -274,12 +274,12 @@ func open_character_select() -> void:
 	if application != null and application.has_method("open_character_select"):
 		application.open_character_select()
 
-## --- Take a photo frame in hand (press S once) ---
+## --- Take a photo frame in hand (press K once) ---
 ##
 ## One S press toggles take / put-back — no mouse click, no double press.
-## Walk up to a frame and press S once while standing still: the
+## Walk up to a frame and press K once while standing still: the
 ## character takes the frame in hand and holds it (the wall slot is left
-## empty). Walk back to the empty slot and press S once more: the
+## empty). Walk back to the empty slot and press K once more: the
 ## character sets the frame back in the wall.
 ## S is also the backward key, so it only takes / puts back when the
 ## player is standing still next to a frame (or holding a frame near its
@@ -379,10 +379,10 @@ func _update_take_prompt(delta: float) -> void:
 		_scan_near_frame()
 	if _held_frame != null and is_instance_valid(_held_frame):
 		if _near_home_slot():
-			take_prompt.text = "Press S to put it back"
+			take_prompt.text = "Press K to put it back"
 			take_prompt.show()
 	elif _near_frame != null and is_instance_valid(_near_frame):
-		take_prompt.text = "Press S to take this frame"
+		take_prompt.text = "Press K to take this frame"
 		take_prompt.show()
 
 ## Switch between third-person (PUBG-style, default) and first-person.
@@ -458,10 +458,10 @@ func _input(event: InputEvent) -> void:
 		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
 			toggle_teleport_map()
 
-	# Take a photo frame (press S once). S is also the backward key, so
-	# it only takes / puts back when the player is standing still next
-	# to a frame; while moving, S walks backwards as normal.
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_S:
+	# Take a photo frame (press K once). K is a free key, so it takes /
+	# puts back whenever the player is standing still next to a frame.
+	# S still walks backwards as normal.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
 		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
 			_on_take_key_pressed()
 

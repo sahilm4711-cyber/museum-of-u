@@ -11,13 +11,13 @@ The step speed matches the walking speed, so the feet plant and step
 instead of sliding. When you stop, the legs settle back to neutral. The
 entrance companion stands still with a subtle idle breathing sway.
 
-**Take a photo frame in hand — press S once:** walk up to any photo
+**Take a photo frame in hand — press K once:** walk up to any photo
 frame on the wall. When you are close and facing it, the game shows
-**"Press S to take this frame"**. Press **S once** while standing still
+**"Press K to take this frame"**. Press **K once** while standing still
 and the character takes the frame in hand and holds it (the wall slot
 is left empty). Walk around with it — it stays in the hand while you
 walk. To put it back, walk to the empty spot on the wall; the prompt
-says **"Press S to put it back"** — press **S once** and the character
+says **"Press K to put it back"** — press **K once** and the character
 sets the frame back in the wall, exactly where it came from.
 
 **The S key rule (S is also the backward key):** S only takes / puts
@@ -28,7 +28,7 @@ click and no double-press is needed: one S press toggles take / put
 back. If you change character from the CHARACTER button while holding
 a frame, the frame goes back to its wall slot first, so it is never
 lost. The controls hint lists: `S, standing still near a frame: take
-it — press S again to put it back`.
+it — press K again to put it back`.
 
 ## 1. NEW in v3 — MAP and CHARACTER buttons on screen
 
@@ -190,10 +190,10 @@ no new paid dependencies, and the MIT `LICENSE` file is unchanged.
    step one after the other, arms swing the opposite way, the body
    bobs a little — and the feet step without sliding. Stop: the legs
    come back to standing straight.
-9. Take a frame: walk up to any photo on a wall until **"Press S to
-   take this frame"** appears, stand still and press **S once** → the
+9. Take a frame: walk up to any photo on a wall until **"Press K to
+   take this frame"** appears, stand still and press **K once** → the
    character holds the frame in the right hand (you can see it in
    third-person) and the wall slot is empty. Walk around with it. Walk
-   back to the empty slot until **"Press S to put it back"** appears,
-   press **S once** → the frame is back on the wall. While walking,
+   back to the empty slot until **"Press K to put it back"** appears,
+   press **K once** → the frame is back on the wall. While walking,
    press S → you walk backwards, no frame is grabbed.
