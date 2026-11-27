@@ -232,6 +232,10 @@ func _load_chunk(coord: Vector2i) -> void:
 			var index: int=posmod(coord.y*capacity+slot,library.entries.size())
 			var frame: Node3D=Builder.frame(wing,library.entries[index],slot,storage_index)
 			frame.set_meta("photo_index",index)
+			# The painting view shows the real catalog data (title from
+			# the file name, folder, pixel size); the frame carries its
+			# entry so the player never has to look the library up.
+			frame.set_meta("photo_entry", library.entries[index])
 			if library.textures.has(index):
 				frame.get_node("Print").material_override.albedo_texture=library.textures[index]
 				frame.get_node("Print").material_override.albedo_color=Color.WHITE

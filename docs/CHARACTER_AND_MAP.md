@@ -60,6 +60,36 @@ around her but never through her, and she walks around you too. If
 you teleport to another wing, she stays at the entrance and waits;
 she never teleports after you.
 
+## 0c. NEW in v5.1 — interactive painting viewing: press E near a frame
+
+Walk up to any photo frame on the wall and the game shows **"E View
+painting"** — right above the **"Press K to take this frame"** prompt,
+so you see both at once and never mix them up. Press **E** and the
+camera glides over to the painting (about half a second) and the
+painting fills the screen. A panel at the bottom tells you what the
+photo actually is:
+
+- **Title** — the photo's file name (for example `art13`)
+- **Album** — the folder it lives in (for example `Sample`)
+- **Size** — the photo's pixel dimensions (for example `2752 × 1536 px`)
+
+No artist, year or description is shown — those are not invented for
+your personal photos, because the museum has no such information
+about them.
+
+**While you are looking at a painting:** move the mouse to look around
+it, roll the mouse wheel (or press **+** / **−**) to zoom in and out,
+and just stand still — you cannot walk away by accident. The painting
+stays on the wall the whole time; viewing never takes it down. Press
+**ESC** (or **E** again) and the camera glides back to exactly where
+you were standing.
+
+**Which E wins?** E is shared with the dog and the doors, so the game
+picks in this order: if a painting is already open, E closes it; if
+Momo is close by, E pets her; if you are facing a wall frame, E opens
+the painting view; otherwise E opens or closes a door, exactly as
+before.
+
 ## 0. NEW in v4 — real walking, step by step + take a frame in hand
 
 **Real walk cycle:** the character no longer glides with stiff legs.

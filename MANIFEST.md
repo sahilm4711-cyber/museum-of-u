@@ -128,6 +128,45 @@ are generated from GDScript code, so there is nothing extra to upload.
   this frame" / "Press S to put it back"; the controls hint lists
   `S, standing still near a frame: take it — press S again to put it back`.
 
+## What v5.1 changes over v5 (Pro, 2026-11-27 23:34 IST: Japanese Virtual
+## Museum plan, section 6 — interactive painting viewing)
+##
+## Walk up to any photo frame on the wall and the game shows **"E View
+## painting"** (above the "Press K to take this frame" prompt — the four
+## prompts now stack door / view / take / dog with a 10 px gap, so none
+## overlap). Press **E** and a dedicated camera tweens (0.6 s) from the
+## player's current camera to a spot facing the painting, framing it
+## large on screen; the player's own avatar hides so it never stands
+## between the camera and the painting. A panel at the bottom shows
+## only real catalog data: the **title** (the photo file name), the
+## **album** (its folder name) and the **pixel dimensions**. Artist,
+## year and description are NOT shown — they are never invented for the
+## visitor's personal photos; the catalog has no such data for them.
+## While viewing: the mouse looks around the painting (orbit, clamped),
+## the wheel (or + / -) zooms 0.6–3.0 m, and the player stands still —
+## walking, jumping and crouching are ignored. **ESC or E** closes the
+## view and tweens the camera back to exactly where it was. The frame
+## never leaves the wall while viewing (viewing never takes it).
+## E-priority rule (E is shared): painting open → E closes it; else the
+## dog wins E within 2.2 m with line of sight; else a wall frame in
+## front opens the view; else E opens/closes doors exactly as before.
+## New `scripts/player/painting_view.gd` (RefCounted, like emotes.gd)
+## owns the view camera, the orbit/zoom state, the 0.6 s smoothstep
+## tweens and the info panel; player.gd only wires it in (prompt,
+## interact() priority, input routing, movement freeze, step call).
+## museum_manager.gd now stores the photo catalog entry on each frame
+## as `photo_entry` metadata, so the panel never looks the library up.
+## Verified Godot 4.7 headless: new test_painting.gd — ALL PASS (45
+## checks, choice=female; ALL PASS, choice=male; zero script errors):
+## prompt text/position, E opens the view, camera tween + panel title
+## matches the file name, wheel zoom, mouse look, movement ignored,
+## ESC closes and the camera returns (0.04 m off — the player settles
+## 0.04 m onto the floor while standing), E far away does nothing,
+## dog pet, door open, K take/put-back. v4 regression re-run (female)
+## — ALL PASS, zero script errors. Known limit: the view has not been
+## seen by eye (headless cannot render) — framing and panel layout
+## need Pro's playtest.
+
 ## What v3 changes over v2 (Pro: "I didn't see the 3D character button,
 ## and I didn't see the map button — any room")
 

@@ -10,6 +10,7 @@ const CharacterData = preload("res://scripts/player/character_data.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
 const WalkCycle = preload("res://scripts/player/walk_cycle.gd")
 const Emotes = preload("res://scripts/player/emotes.gd")
+const PaintingView = preload("res://scripts/player/painting_view.gd")
 const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
 const HudButtons = preload("res://scripts/player/hud_buttons.gd")
 @onready var game_input: InputRouter = get_node("/root/GameInput")
@@ -96,6 +97,10 @@ const DOG_SCAN_INTERVAL := 0.15
 var dog_prompt: Label
 var _near_dog: Node3D = null
 var _dog_scan_timer := 0.0
+# Interactive painting viewing: press E near a wall frame. See
+# painting_view.gd — the camera tweens to the painting and back.
+var _painting_view := PaintingView.new()
+var view_prompt: Label
 
 func _ready() -> void:
 	walk_speed = GameSettings.value("player.movement.walk_speed")
@@ -151,15 +156,25 @@ func _ready() -> void:
 	add_child(door_layer)
 	door_prompt = Label.new()
 	door_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	door_prompt.position = Vector2(-150,35)
+	door_prompt.position = Vector2(-150, 10)
 	door_prompt.size = Vector2(300,32)
 	door_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(door_prompt)
 	door_prompt.hide()
-	# "Press K to take this frame" prompt, below the door prompt.
+	# "E View painting" prompt, above the take prompt. The four prompts
+	# stack top to bottom (door, view, take, dog) with a 10 px gap, so
+	# they never overlap; the door prompt moved up to make room.
+	view_prompt = Label.new()
+	view_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	view_prompt.position = Vector2(-160, 52)
+	view_prompt.size = Vector2(320, 32)
+	view_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	door_layer.add_child(view_prompt)
+	view_prompt.hide()
+	# "Press K to take this frame" prompt, below the view prompt.
 	take_prompt = Label.new()
 	take_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	take_prompt.position = Vector2(-160, 90)
+	take_prompt.position = Vector2(-160, 94)
 	take_prompt.size = Vector2(320, 32)
 	take_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(take_prompt)
@@ -168,7 +183,7 @@ func _ready() -> void:
 	# the Shiba Inu is close by with a clear line of sight.
 	dog_prompt = Label.new()
 	dog_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	dog_prompt.position = Vector2(-160, 145)
+	dog_prompt.position = Vector2(-160, 136)
 	dog_prompt.size = Vector2(320, 32)
 	dog_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(dog_prompt)
@@ -253,18 +268,34 @@ func _on_controller_action(action: StringName) -> void:
 				interact()
 
 func interact(origin: Node3D = null) -> void:
-	# E-conflict rule: the dog wins when she is close by. Momo wanders
-	# the open entrance area, so a nearby dog is always the thing the
-	# player means to interact with; doors work everywhere else, exactly
-	# as before. The check is proximity + line of sight, so E never pets
-	# through a wall.
+	# E-conflict rule (priority order): if a painting is already open,
+	# E closes it; otherwise the dog wins when she is close by; then a
+	# wall frame in front of the player opens the painting view; doors
+	# work everywhere else, exactly as before. The frame and door checks
+	# are proximity + facing, so E never views through a wall and never
+	# opens a door by accident while viewing a painting.
+	if _painting_view.viewing:
+		_painting_view.close_view()
+		return
 	_scan_dog()
 	if _near_dog != null and is_instance_valid(_near_dog):
 		_near_dog.pet()
 		return
+	_scan_near_frame()
+	if _near_frame != null and is_instance_valid(_near_frame):
+		_open_painting_view(_near_frame)
+		return
 	var source := camera if origin == null else origin
 	var door := InteriorDoor.target(source, self)
 	if door != null: door.interact()
+
+## Open the painting view on a wall frame. The frame carries its photo
+## catalog entry as metadata (title / path / dimensions) — see
+## museum_manager.gd; the panel shows only that real data.
+func _open_painting_view(frame: Node3D) -> void:
+	_emotes.cancel()
+	var entry: Dictionary = frame.get_meta("photo_entry", {})
+	_painting_view.begin_view(self, frame, entry)
 
 ## Is Momo close enough to pet (within reach, nothing between us)?
 ## Scanned a few times a second, like the wall frames.
@@ -291,6 +322,8 @@ func _update_dog_prompt(delta: float) -> void:
 		return
 	dog_prompt.hide()
 	if vr != null or not _cursor_locked or not game_input.focused:
+		return
+	if _painting_view.viewing:
 		return
 	_dog_scan_timer -= delta
 	if _dog_scan_timer <= 0.0:
@@ -321,6 +354,7 @@ func toggle_teleport_map() -> void:
 ## A frame held in hand goes back to its wall slot first, so it is not
 ## lost with the old avatar.
 func switch_character(gender: String) -> void:
+	_painting_view.cancel_view()
 	_emotes.cancel()
 	if _held_frame != null and is_instance_valid(_held_frame):
 		_put_back_frame()
@@ -445,6 +479,8 @@ func _update_take_prompt(delta: float) -> void:
 	take_prompt.hide()
 	if vr != null or not _cursor_locked or not game_input.focused:
 		return
+	if _painting_view.viewing:
+		return
 	_frame_scan_timer -= delta
 	if _frame_scan_timer <= 0.0:
 		_frame_scan_timer = FRAME_SCAN_INTERVAL
@@ -456,6 +492,22 @@ func _update_take_prompt(delta: float) -> void:
 	elif _near_frame != null and is_instance_valid(_near_frame):
 		take_prompt.text = "Press K to take this frame"
 		take_prompt.show()
+
+## "E View painting" prompt, above the take prompt. It reuses the
+## nearest-frame scan the take prompt already does, so it appears for
+## exactly the same frames K can take — and never overlaps the take
+## prompt (the two labels are stacked 10 px apart).
+func _update_view_prompt(_delta: float) -> void:
+	if view_prompt == null:
+		return
+	view_prompt.hide()
+	if vr != null or not _cursor_locked or not game_input.focused:
+		return
+	if _painting_view.viewing:
+		return
+	if _near_frame != null and is_instance_valid(_near_frame):
+		view_prompt.text = "E View painting"
+		view_prompt.show()
 
 ## Switch between third-person (PUBG-style, default) and first-person.
 ## In third-person the whole character is visible; in first-person the
@@ -492,6 +544,36 @@ func _apply_look(amount: Vector2) -> void:
 
 func _input(event: InputEvent) -> void:
 	if vr != null:
+		return
+	# Painting view owns all input while it is open: ESC or E closes it,
+	# the mouse looks around the painting, the wheel (or + / -) zooms.
+	# Nothing else (K, M, V, emotes, doors) runs until it closes.
+	if _painting_view.viewing:
+		if event is InputEventKey and not event.echo and event.is_action_pressed("ui_cancel"):
+			_painting_view.close_view()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+			_painting_view.close_view()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseMotion and _cursor_locked and game_input.focused and not game_input.using_controller():
+			_painting_view.look(event.relative, mouse_sensitivity)
+			return
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_painting_view.zoom(-0.25)
+				return
+			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_painting_view.zoom(0.25)
+				return
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode == KEY_EQUAL or event.physical_keycode == KEY_KP_ADD:
+				_painting_view.zoom(-0.25)
+				return
+			if event.physical_keycode == KEY_MINUS or event.physical_keycode == KEY_KP_SUBTRACT:
+				_painting_view.zoom(0.25)
+				return
 		return
 	# Click window to capture cursor if it lost focus or was unlocked
 	if event is InputEventMouseButton and event.pressed:
@@ -566,7 +648,7 @@ func _physics_process(delta: float) -> void:
 		door_prompt.hide()
 		# When Momo is close, her "E Pet dog" prompt wins and the door
 		# prompt stays hidden (see interact(): the dog wins E too).
-		if vr == null and _cursor_locked and game_input.focused and $UI/HintLabel.is_visible_in_tree() and _near_dog == null:
+		if vr == null and _cursor_locked and game_input.focused and $UI/HintLabel.is_visible_in_tree() and _near_dog == null and not _painting_view.viewing:
 			var key := "Triangle / Y" if game_input.using_controller() else "E"
 			var door := InteriorDoor.target(camera,self)
 			if door != null:
@@ -578,16 +660,21 @@ func _physics_process(delta: float) -> void:
 	if vr != null:
 		vr.tick(delta)
 		return
-	if _cursor_locked:
+	if _cursor_locked and not _painting_view.viewing:
 		_apply_look(game_input.look() * game_input.LOOK_RADIANS_PER_SECOND * delta)
 	var jump_requested := _controller_jump if game_input.using_controller() else Input.is_action_just_pressed("jump")
 	_controller_jump = false
+	# While a painting is open the visitor stands still: no walking,
+	# jumping or crouching. Gravity still applies so the player stays
+	# on the floor.
+	if _painting_view.viewing:
+		jump_requested = false
 	# Add gravity
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 		
 	# Crouch handling
-	var wants_crouch := game_input.held("crouch")
+	var wants_crouch := game_input.held("crouch") and not _painting_view.viewing
 	_is_crouching = wants_crouch or (collision_shape.shape.height < STAND_HEIGHT - 0.01 and not can_stand())
 	var target_cam_y = CROUCH_CAM_Y if _is_crouching else STAND_CAM_Y
 	neck.position.y = lerp(neck.position.y, target_cam_y, minf(delta * 10.0, 1.0))
@@ -623,8 +710,8 @@ func _physics_process(delta: float) -> void:
 	elif wants_sprint:
 		current_speed = sprint_speed
 
-	# Movement Input
-	var input_dir = game_input.movement()
+	# Movement Input (ignored while a painting is open).
+	var input_dir = Vector2.ZERO if _painting_view.viewing else game_input.movement()
 	var direction = neck.transform.basis * Vector3(input_dir.x, 0, input_dir.y)
 	
 	if direction != Vector3.ZERO:
@@ -656,7 +743,11 @@ func _physics_process(delta: float) -> void:
 	if _emotes.inspect_finished():
 		_facing_yaw = avatar.rotation.y
 	_update_take_prompt(delta)
+	_update_view_prompt(delta)
 	_update_dog_prompt(delta)
+	# Painting view: advance the open/close camera tween, or keep the
+	# orbit camera on the frame while looking around it.
+	_painting_view.step(delta)
 
 	# Head Bob & Footsteps
 	_process_head_bob(delta, direction.length() > 0.1 and is_on_floor(), current_speed)
