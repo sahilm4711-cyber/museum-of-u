@@ -9,6 +9,7 @@ const InputRouter = preload("res://scripts/player/input_router.gd")
 const CharacterData = preload("res://scripts/player/character_data.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
 const WalkCycle = preload("res://scripts/player/walk_cycle.gd")
+const Emotes = preload("res://scripts/player/emotes.gd")
 const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
 const HudButtons = preload("res://scripts/player/hud_buttons.gd")
 @onready var game_input: InputRouter = get_node("/root/GameInput")
@@ -78,6 +79,9 @@ var max_stamina: float = MAX_STAMINA
 var invert_y: bool = false
 # Procedural walk cycle (legs step, arms swing, body bobs).
 var _walk_cycle := WalkCycle.new()
+# Procedural emotes (G wave, X sit, R photo pose, I inspect artwork).
+# New keys only — the K take-frame handler is untouched.
+var _emotes := Emotes.new()
 # Take a photo frame in hand: press K once. See _on_take_key_pressed().
 const FRAME_REACH := 2.2
 const FRAME_SCAN_INTERVAL := 0.15
@@ -259,6 +263,7 @@ func toggle_teleport_map() -> void:
 ## A frame held in hand goes back to its wall slot first, so it is not
 ## lost with the old avatar.
 func switch_character(gender: String) -> void:
+	_emotes.cancel()
 	if _held_frame != null and is_instance_valid(_held_frame):
 		_put_back_frame()
 	if avatar != null and is_instance_valid(avatar):
@@ -276,14 +281,14 @@ func open_character_select() -> void:
 
 ## --- Take a photo frame in hand (press K once) ---
 ##
-## One S press toggles take / put-back — no mouse click, no double press.
+## One K press toggles take / put-back — no mouse click, no double press.
 ## Walk up to a frame and press K once while standing still: the
 ## character takes the frame in hand and holds it (the wall slot is left
 ## empty). Walk back to the empty slot and press K once more: the
 ## character sets the frame back in the wall.
-## S is also the backward key, so it only takes / puts back when the
-## player is standing still next to a frame (or holding a frame near its
-## home slot). While moving, S walks backwards as normal.
+## K only takes / puts back when the player is standing still next to a
+## frame (or holding a frame near its home slot). While moving, K does
+## nothing; S still walks backwards as normal.
 
 func _is_standing_still() -> bool:
 	if Vector2(velocity.x, velocity.z).length() > 0.15:
@@ -298,6 +303,15 @@ func _on_take_key_pressed() -> void:
 		return
 	if _held_frame == null and _near_frame != null and is_instance_valid(_near_frame) and _is_standing_still():
 		_take_frame(_near_frame)
+
+## Inspect the nearest wall frame (I): only when standing still near a
+## frame. The character turns to face it and leans in for a few seconds.
+## Far from any frame, I does nothing.
+func _request_inspect() -> void:
+	_scan_near_frame()
+	if _near_frame != null and is_instance_valid(_near_frame):
+		var to: Vector3 = _near_frame.global_position - global_position
+		_emotes.request_inspect(atan2(-to.x, -to.z))
 
 func _hand_anchor() -> Node3D:
 	if avatar == null or not is_instance_valid(avatar):
@@ -465,6 +479,25 @@ func _input(event: InputEvent) -> void:
 		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
 			_on_take_key_pressed()
 
+	# Emotes — new keys only (G / X / R / I). The K take-frame handler
+	# above is untouched. X was the diagnostics-overlay toggle; the sit
+	# press is marked handled so the overlay does not flicker with it
+	# (the controller debug action still toggles the overlay).
+	if event is InputEventKey and event.pressed and not event.echo and _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
+		match event.physical_keycode:
+			KEY_G:
+				if _is_standing_still():
+					_emotes.request_wave()
+			KEY_X:
+				_emotes.toggle_sit()
+				get_viewport().set_input_as_handled()
+			KEY_R:
+				if _is_standing_still():
+					_emotes.request_photo()
+			KEY_I:
+				if _is_standing_still():
+					_request_inspect()
+
 	# Camera view toggle (V): third-person / first-person
 	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("toggle_camera_view"):
 		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
@@ -556,6 +589,12 @@ func _physics_process(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
 	var walking := is_on_floor() and planar_speed > 0.3
 	_walk_cycle.step(avatar, delta, planar_speed, walking, _is_crouching)
+	# Emotes run after the walk cycle and blend poses over it; movement
+	# hands the limbs back to the walk cycle. After an inspect ends, the
+	# facing yaw is synced so the character does not snap back.
+	_emotes.step(avatar, delta, walking, _is_crouching)
+	if _emotes.inspect_finished():
+		_facing_yaw = avatar.rotation.y
 	_update_take_prompt(delta)
 
 	# Head Bob & Footsteps

@@ -23,6 +23,34 @@ are generated from GDScript code, so there is nothing extra to upload.
 ## else in the game. Prompts, the on-screen controls hint and the docs all
 ## say K now. Verified Godot 4.7 headless: v4 test suite with K — ALL PASS
 ## for both choices (female + male), zero script errors.
+##
+## What v4.2 changes over v4.1 (Pro, 2026-11-27 22:30 IST: "add keys like
+## without disturbing previous key like k only modified his animation or
+## all stuff")
+##
+## Four NEW animation keys — no existing key touched, and K's handler,
+## prompts and take/put-back behaviour are byte-identical:
+##   G — wave (right arm up + wag, ~2 s, standing still; moving cancels)
+##   X — sit / stand toggle (legs fold at hip pivots, body drops 0.42 m,
+##       stays until X again, moving, or crouching)
+##   R — photo pose (both arms up like holding a camera, ~1.5 s)
+##   I — inspect artwork (only near a wall frame: turn to face it, lean
+##       in 0.18 rad, ~3 s; far from any frame it does nothing)
+## New `scripts/player/emotes.gd` (RefCounted, like walk_cycle.gd) owns
+## the poses and blends them in/out; its step runs AFTER the walk cycle
+## each physics frame, so moving hands the limbs straight back to the
+## walk cycle. player.gd only gains the four key branches, a
+## `_request_inspect()` helper, an emotes step call, and a cancel on
+## character switch. Controls hint gains one line with the four keys.
+## Known notes: (1) X was the diagnostics-overlay keyboard toggle
+## (default on); the sit press is marked handled so the overlay does not
+## flicker — the overlay is still on the controller debug button, and the
+## hint line says so. (2) There is no head pivot in the GDScript models,
+## so "head tilt" for inspect is a whole-body lean-in. (3) Sitting does
+## not shrink the collision capsule (visual pose only). Verified Godot
+## 4.7 headless: new test_emotes.gd — ALL PASS for both choices (female
+## + male), zero script errors; K take/put-back and walking re-checked
+## in the same run.
 
 - **Real walk cycle (the main fix):** new `scripts/player/walk_cycle.gd`
   drives the avatars step by step — legs swing alternately from hip

@@ -1,6 +1,30 @@
-# Character select (v4: real walk cycle + take a frame with S) + teleport map
+# Character select (v4.2: emote keys G / X / R / I) + teleport map
 
 Two features added on top of Museum of U V1.0 (Godot 4.7, MIT code).
+
+## 0a. NEW in v4.2 — character emotes: wave, sit, photo pose, inspect
+
+Four new keys, all previously free — no old key changed. **K still takes
+/ puts back a photo frame exactly as before.**
+
+- **G — Wave:** stand still and press **G** — the character raises the
+  right arm and waves for about 2 seconds, then relaxes. Walk away and
+  the wave stops at once.
+- **X — Sit / stand:** press **X** to sit where you stand (legs fold,
+  body lowers, arms rest). Press **X** again to stand up. Walking or
+  crouching ends the sit. (X used to toggle the diagnostics overlay;
+  the overlay is still on the controller debug button.)
+- **R — Photo pose:** stand still and press **R** — both arms rise like
+  holding a camera for about 1.5 seconds, then drop. Good for a
+  screenshot while the character faces the museum.
+- **I — Inspect artwork:** stand still near a photo frame and press
+  **I** — the character turns to face the frame and leans in for about
+  3 seconds, then relaxes. Far from any frame, **I does nothing**.
+
+Emotes blend in and out smoothly and never fight the walk cycle: the
+moment you move, the pose ends and the legs go back to walking. They
+work for both the male and the female character, in first- and
+third-person, and while holding a frame.
 
 ## 0. NEW in v4 — real walking, step by step + take a frame in hand
 
@@ -20,14 +44,14 @@ walk. To put it back, walk to the empty spot on the wall; the prompt
 says **"Press K to put it back"** — press **K once** and the character
 sets the frame back in the wall, exactly where it came from.
 
-**The S key rule (S is also the backward key):** S only takes / puts
+**The K key rule (K is a free key):** K only takes / puts
 back a frame when you are **standing still** next to a frame (or holding
-a frame near its empty wall slot). **While you are moving, S walks
-backwards as normal** — it never grabs a frame by accident. No mouse
-click and no double-press is needed: one S press toggles take / put
+a frame near its empty wall slot). **While you are moving, K does
+nothing** — it never grabs a frame by accident. No mouse
+click and no double-press is needed: one K press toggles take / put
 back. If you change character from the CHARACTER button while holding
 a frame, the frame goes back to its wall slot first, so it is never
-lost. The controls hint lists: `S, standing still near a frame: take
+lost. The controls hint lists: `K, standing still near a frame: take
 it — press K again to put it back`.
 
 ## 1. NEW in v3 — MAP and CHARACTER buttons on screen
