@@ -1,0 +1,179 @@
+# Manifest — v4: real walk cycle + take a photo frame with one S press (on top of v3: on-screen MAP + CHARACTER buttons; v2: third-person character select + entrance companion + teleport map)
+
+Work copy: this folder. Pristine original: `~/workspace/museum-of-u-source`
+(do not modify). Fork: `sahilm4711-cyber/museum-of-u`, v1 pushed as commit
+`4c148a3` ("Add male/female character select and teleport map"), v2 as
+`8b7eda7`, v3 as `0335af8` ("On-screen MAP and CHARACTER buttons").
+**V4 is NOT pushed yet** — it goes via the zip + git route from Pro's
+Kali laptop (Muse's GitHub App cannot write to the fork, 403). All files
+below are plain text. **No binary assets were produced:** the characters
+are generated from GDScript code, so there is nothing extra to upload.
+
+## What v4 changes over v3 (Pro, 2026-11-27: "better than last one, but
+## make the character walk like real walking, step by step, don't walk
+## like stuck legs; and add: walk up to a frame, press S, character takes
+## the frame in hand")
+##
+## Final flow, corrected by Pro (2026-11-27 21:16 IST): SINGLE S press
+## only — NOT double-press, NO mouse click. Press S once near a frame to
+## take it; press S once more while holding it to set it back in the wall.
+
+- **Real walk cycle (the main fix):** new `scripts/player/walk_cycle.gd`
+  drives the avatars step by step — legs swing alternately from hip
+  pivots (±0.5 rad), arms swing opposite (±0.35 rad), the body bobs
+  twice per stride (±0.035 m) and leans slightly forward while moving.
+  The phase advances with the distance actually travelled (one step =
+  one 0.7 m stride), so the feet plant and step instead of sliding.
+  Stopping settles the legs back to neutral. To make the legs swing,
+  `character_models.gd` now builds legs/arms on hip/shoulder pivots
+  (same look: male teal shirt, female rose top + dress); the right arm
+  also carries a `HandAnchor` at the hand. Imported `.glb` models have
+  no pivots and are left alone (they keep their old behaviour).
+- **Take a photo frame in hand — one S press:** walk up to a wall frame
+  and the game shows "Press S to take this frame". Press **S once**
+  while standing still and the nearest frame in reach is reparented to
+  the character's right hand (scaled to ~0.35 so it is holdable, photo
+  facing forward); the wall slot is left empty and the frame leaves the
+  `photo_frames` group. Walk around with it — it stays in hand and the
+  walk cycle keeps playing. Walk back to the empty slot ("Press S to
+  put it back") and press **S once**: the frame goes back to its exact
+  original spot on the wall. **S is also the backward key:** it only
+  takes / puts back when standing still near a frame (or holding a frame
+  near its home slot); while moving, S walks backwards as normal and
+  never grabs a frame. Changing character while holding a frame puts
+  the frame back first, so it is never lost.
+- **Companion idle sway (bonus):** the entrance companion stands still
+  but now breathes — a slow ±0.008 m bob and a tiny arm sway
+  (`WalkCycle.idle()`, driven from `museum_manager.gd`).
+- **Prompts + hint updated:** the on-screen prompt says "Press S to take
+  this frame" / "Press S to put it back"; the controls hint lists
+  `S, standing still near a frame: take it — press S again to put it back`.
+
+## What v3 changes over v2 (Pro: "I didn't see the 3D character button,
+## and I didn't see the map button — any room")
+
+Pro was playing the v1 build, where the map only opened with the M key
+(no visible button at all) and the character select only appeared on the
+New Visit screen. v3 adds buttons you can SEE and tap while walking:
+
+- **MAP button (top right of the HUD):** opens the exact same teleport
+  map as the M key. The map already listed every room; v3 verifies it —
+  all 10 rooms of the wing as clickable buttons, including the annex
+  (Northlight Studio / Print Cabinet / Park Loggia), Plant Room and Pipe
+  Passage. Tap any room to teleport there.
+- **CHARACTER button (top right, next to MAP):** pauses the game and
+  re-opens the "Who are you?" Male/Female select with the 3D previews.
+  Picking the other character swaps the player to that character AND
+  swaps the entrance companion to the other one (same spot), saves the
+  choice, and Back to museum resumes.
+- **Click to free the mouse:** the mouse is captured while walking, so a
+  real click cannot reach a button straight away. The first left click
+  frees the mouse (new behaviour in `player.gd`; clicking empty space
+  locks it again). Then the buttons can be tapped. On a touch screen a
+  tap lands on the button directly. The buttons hide themselves while
+  the game is paused (map/menu/select open) and in VR (they are children
+  of the player's $UI layer, which VR hides).
+- **New Visit previews verified:** both 3D preview avatars exist, their
+  SubViewports use `own_world_3d` (the v1 Godot 3 property bug stays
+  fixed), and the previews rotate on the mid-visit select screen too.
+
+## What v2 changes over v1
+
+- **Third-person (PUBG-style) is now the default view.** The camera rides
+  a spring arm behind the chosen character; the mouse orbits it, WASD
+  moves relative to it, and the character turns to face the movement
+  direction. **V** toggles third-person / first-person. In first-person
+  the v1 behaviour is kept (head/hair hidden, body visible looking down).
+- **"Who are you?" select.** The New visit screen is now titled
+  "Who are you?" and the choice unmistakably picks who the player is.
+- **Both characters are always in the museum.** Whichever character the
+  player picks, the OTHER one stands at the entrance (facing the arriving
+  player) and never moves — teleporting leaves it there, and rebase
+  shifts it with the wings.
+- **Bug fix from v1:** the character-card preview used the Godot 3
+  property name `viewport.own_world`; it is `own_world_3d` in Godot 4,
+  so the assignment failed at runtime. Fixed in `application.gd`.
+
+## New files (v1)
+
+| File | Size | What it does |
+|---|---|---|
+| `scripts/player/character_data.gd` | 1,096 B | Male/female choice, saved to `user://character.json`; v2 adds `other_choice()` (the character not picked) |
+| `scripts/player/character_models.gd` | 9,406 B | Builds the male/female visitor avatars from primitives; uses `assets/models/characters/<gender>.glb` (or `.gltf`/`.obj`) if present, scaled to the right height with feet on the floor; v2 adds `show_all_parts()` and `set_cast_shadows()`; **v4: legs/arms hang from hip/shoulder pivots (`LegLeftPivot`, `LegRightPivot`, `ArmLeftPivot`, `ArmRightPivot`) so the walk cycle can swing them, and the right arm carries a `HandAnchor` at the hand for a taken frame (same look as before)** |
+| `scripts/museum/teleport_map.gd` | 7,993 B | The M-key map screen: draws rooms from `GalleryPlan`, teleports on click, pauses the game while open (unchanged in v2 and v3; the v3 MAP button opens this same map) |
+| `scripts/player/hud_buttons.gd` | ~2,900 B | **v3 NEW:** always-visible MAP + CHARACTER buttons on the in-game HUD (top right, below the controls hint), with a "Click once to free the mouse, then tap a button" hint; hides itself while the game is paused or in VR |
+| `scripts/player/walk_cycle.gd` | ~3,500 B | **v4 NEW:** procedural walk cycle (legs swing, arms swing opposite, body bob, forward lean; phase advances with distance travelled so feet do not slide) + idle breathing sway for the companion |
+| `docs/CHARACTER_AND_MAP.md` | ~9,500 B | Feature doc, makehuman-js upgrade path, how to test (updated for v2, v3 and v4) |
+
+## Changed files
+
+| File | Change |
+|---|---|
+| `scripts/player/player.gd` | v1: creates the avatar + map in `_ready`; M key toggles the map; avatar turns with the view and squashes when crouching; avatar hidden in VR. **v2: builds the third-person spring-arm camera in `_ready` (default view), `set_view_mode()` switches TPP/FPP (whole character visible in TPP, head/hair hidden in FPP, avatar shadows off in TPP so the head cannot block the flashlight), V key toggles the view, avatar faces the movement direction in TPP. v3: creates the HUD MAP/CHARACTER buttons in `_ready` (child of $UI); `switch_character()` rebuilds the avatar as another gender keeping the view mode; `open_character_select()` asks the Application to open the select; first left click while the mouse is captured frees the mouse so the HUD buttons can be tapped (clicking empty space locks it again). v4: drives the walk cycle every physics frame from the real travelled speed; S key takes / puts back a photo frame with ONE press (standing still near a frame, or holding one near its home slot — while moving, S walks backwards as normal); a "Press S to take this frame" / "Press S to put it back" prompt; switching character puts a held frame back first.** |
+| `scripts/player/controls_guide.gd` | Hint text lists `M: Teleport map`; **v2 adds `V: First / third person`; v3 adds the MAP / CHARACTER buttons line and the click-to-free-mouse hint; v4 adds the S take-frame line** |
+| `scripts/museum/museum_manager.gd` | v1: new public helpers `current_wing()`, `wing_origin_z()`, `wing_plan()`, `teleport_player_to()` (loads the destination wing, then raycasts the floor before moving the player). **v2: `spawn_companion()` places the other visitor at the entrance (floor + wall checks, fallbacks) and `rebase_if_needed()` shifts the companion with the wings. v3: `swap_companion()` swaps the entrance companion to another character, keeping it in exactly the same spot. v4: companion idle breathing sway in `_process` (via `WalkCycle.idle()`).** |
+| `scripts/museum/gallery_builder.gd` | **v4: wall frames join the `photo_frames` group in `frame()`, so the player can find the nearest takeable frame (stored/leaning frames are excluded).** |
+| `scripts/ui/application.gd` | v1: "New visit" page shows the male/female character cards with turning 3D previews; previews rotate in `_process`. **v2: page is titled "Who are you?", explains the other character waits at the entrance, spawns the companion in `start_run()` after the safe spawn is found, and fixes the preview `own_world_3d` property. v3: `open_character_select()` re-opens the "Who are you?" page mid-visit (pauses, Back to museum resumes); `_choose_character()` applies the swap mid-visit via `_apply_character_choice()`; previews rotate on the mid-visit screen too; the mid-visit flag is reset on resume / new visit / return to main menu.** |
+| `project.godot` | v1: new input action `open_map` on the M key. **v2: new input action `toggle_camera_view` on the V key.** |
+
+## Not changed
+
+Photo loading (`photo_library.gd`, `photo_folders.gd`, `gallery_builder.gd`
+photo slots), the `LICENSE` file, export presets, and all other gameplay
+code. The game still reads photos from `~/Museum of U` exactly as before.
+VR still hides the player avatar (the entrance companion stays visible).
+
+## Verification (Godot 4.7 stable, headless, on this VM)
+
+- Full project `--import`: **0 errors**. `--check-only` on all touched
+  scripts: **clean**.
+- `test_v4.gd` (museum scene, both choices): **55/55 PASS each** — walk
+  cycle (legs swing ±0.50 rad alternately, arms ±0.35 rad opposite,
+  body bob 0.035 m, phase advance 18.70 rad for 4.17 m travelled =
+  exactly the distance / 0.7 m stride, so no foot sliding; legs return
+  to neutral when stopped); one S press takes the frame at once (parent
+  becomes the HandAnchor, wall slot empty); frame stays in hand while
+  walking and legs keep stepping; S far from the wall and S while moving
+  do nothing to the held frame; S still walks backwards (0.7 m back in
+  the test); one S press near another frame while holding does nothing;
+  one S press at the home slot puts the frame back at its exact original
+  position; switching character auto-puts a held frame back; V toggle,
+  M map, companion unmoved, idle sway range 0.0159 m.
+- `test_v3.gd` re-run on the v4 code: **31/31 PASS** (MAP/CHARACTER
+  buttons, map lists every room, annex teleport, M, V, companion).
+- Test logs: `/tmp/mou-test-v4-female.log`, `/tmp/mou-test-v4-male.log`,
+  `/tmp/mou-test-v3-on-v4.log`. Final runs: **zero SCRIPT ERRORs**.
+- Headless caveat: the headless display server always reports the mouse
+  mode as VISIBLE (`set_mouse_mode(CAPTURED)` is a no-op there), so two
+  early checks on the OS mouse mode were replaced by checks on the
+  game's own `_cursor_locked` flag, which is what actually gates
+  mouse-look and M/V keys. The real display behaviour is already proven
+  by the shipped game (mouse-look needs captured mode).
+- Earlier v3 verification still stands (see above): `test_v3.gd` 31/31
+  per choice, `test_app_v3.gd` 24/24 per choice.
+- Earlier v2 verification still stands (see above): `test_v2.gd` 28/28
+  per choice, `test_app_v2.gd` 8/8 per choice.
+
+## Known limits (Pro must test on his laptop)
+
+1. **How it looks.** Headless Godot cannot render: the TPP camera
+   framing (3.4 m boom), the characters' appearance from behind, and the
+   "Who are you?" screen were verified by numbers only, never seen.
+   **v4: the walk itself — step timing, foot sliding by eye, arm swing
+   — and the frame in hand (size in the hand, photo facing forward)
+   were also verified by numbers only, never seen.**
+2. **TPP feel.** Mouse orbit speed, camera collision with walls (spring
+   arm), and how the character turn feels with real input were not played.
+3. **The New Visit click flow** end-to-end by hand (tested
+   programmatically, not by clicking).
+4. **The Linux re-export** — export templates were not installed on this
+   VM and the repo has no Linux preset, so the export itself was never
+   run here.
+5. **VR mode** — avatar is hidden when VR starts (by design), but VR was
+   not run.
+6. **makehuman-js `.glb` override** — the loader path is written but
+   untested with a real model, since no model was generated.
+7. **Take-frame feel (v4):** walk to a frame and press S once — tested
+   programmatically (parent changes to the hand, prompt text, put-back),
+   not by a real hand on the keyboard; the exact "standing still" feel
+   and the S-tap-then-walk-back behaviour need Pro's playtest.

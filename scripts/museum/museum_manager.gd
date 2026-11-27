@@ -4,6 +4,7 @@ class_name MuseumManager
 const Library = preload("res://scripts/museum/photo_library.gd")
 const Builder = preload("res://scripts/museum/gallery_builder.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
+const WalkCycle = preload("res://scripts/player/walk_cycle.gd")
 @export var player: Node3D
 var world_seed := 1930
 var spread_preparation := false
@@ -22,6 +23,7 @@ var realization_times: Array[float] = []
 # The other visitor, standing at the entrance. Spawned once per visit by
 # application.gd; never moves (teleporting only moves the player).
 var companion: Node3D = null
+var _companion_walk := WalkCycle.new()
 
 func _ready() -> void:
 	world_seed=GameSettings.active_seed()
@@ -119,11 +121,13 @@ func spawn_companion(gender: String, entrance: Vector3, facing_yaw: float) -> vo
 		companion = model
 		companion.position = floor_hit.position + Vector3.UP * 0.02
 		companion.rotation.y = facing_yaw + PI
+		companion.set_meta("idle_base_y", companion.position.y)
 		add_child(companion)
 		return
 	companion = model
 	companion.position = entrance + Vector3.UP * 0.02
 	companion.rotation.y = facing_yaw + PI
+	companion.set_meta("idle_base_y", companion.position.y)
 	add_child(companion)
 
 ## Swap the entrance companion to another character, keeping it standing
@@ -141,6 +145,7 @@ func swap_companion(gender: String) -> void:
 	companion = model
 	companion.position = spot
 	companion.rotation.y = facing
+	companion.set_meta("idle_base_y", companion.position.y)
 	add_child(companion)
 
 func required_chunks_at(center: Vector2i) -> Dictionary:
@@ -234,6 +239,10 @@ func rebase_if_needed() -> void:
 func _process(_delta: float) -> void:
 	if not initialized or not is_instance_valid(player): return
 	rebase_if_needed()
+	# The entrance companion stands still, with a subtle idle breathing
+	# sway (it never walks, so it has no walk cycle).
+	if companion != null and is_instance_valid(companion):
+		_companion_walk.idle(companion, _delta)
 	var current:=world_to_chunk_coords(player.global_position)
 	if current!=_last_player_chunk:
 		_last_player_chunk=current; _update_chunks(false)

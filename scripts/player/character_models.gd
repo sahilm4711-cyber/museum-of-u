@@ -14,6 +14,11 @@ extends RefCounted
 ##      used instead of the built-in model. See docs/CHARACTER_AND_MAP.md.
 ##   2. Otherwise a built-in stylized character assembled from primitives
 ##      (no binary assets needed, so this works in every build).
+## Legs and arms hang from pivot nodes at the hip / shoulder, so the
+## walk cycle (scripts/player/walk_cycle.gd) can swing them step by step.
+## The right arm also carries a "HandAnchor" at the hand, where a taken
+## photo frame is held. Mesh names are unchanged, so the first-person
+## hide / show helpers keep working.
 const MALE_HEIGHT := 1.78
 const FEMALE_HEIGHT := 1.68
 const MODEL_DIRS := ["res://assets/models/characters/"]
@@ -159,6 +164,19 @@ static func _cylinder(parent: Node3D, node_name: String, top_radius: float, bott
 	parent.add_child(part)
 	return part
 
+## A joint pivot (hip or shoulder). Children are positioned relative to
+## it; rotating the pivot swings the whole limb. `tilt_z` is the resting
+## outward tilt of the limb. The base height is stored for the walk
+## cycle's foot lift.
+static func _pivot(parent: Node3D, node_name: String, pos: Vector3, tilt_z := 0.0) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.name = node_name
+	pivot.position = pos
+	pivot.rotation.z = tilt_z
+	pivot.set_meta("base_y", pos.y)
+	parent.add_child(pivot)
+	return pivot
+
 # Faces look towards -Z, the direction the player walks.
 static func _face(parent: Node3D, head_y: float, head_radius: float, eye_y: float) -> void:
 	var dark := _mat(Color(0.09, 0.07, 0.06), 0.4)
@@ -176,23 +194,30 @@ static func _build_male(avatar: Node3D) -> void:
 	var shirt := _mat(Color(0.09, 0.35, 0.38))
 	var trousers := _mat(Color(0.13, 0.15, 0.22))
 	var shoes := _mat(Color(0.08, 0.07, 0.07), 0.6)
-	# Legs and shoes.
-	_capsule(avatar, "LegLeft", 0.07, 0.78, Vector3(-0.09, 0.46, 0), trousers)
-	_capsule(avatar, "LegRight", 0.07, 0.78, Vector3(0.09, 0.46, 0), trousers)
-	_box(avatar, "ShoeLeft", Vector3(0.11, 0.07, 0.27), Vector3(-0.09, 0.035, -0.03), shoes)
-	_box(avatar, "ShoeRight", Vector3(0.11, 0.07, 0.27), Vector3(0.09, 0.035, -0.03), shoes)
+	# Legs and shoes, hanging from hip pivots so they can step.
+	var hip_l := _pivot(avatar, "LegLeftPivot", Vector3(-0.09, 0.85, 0))
+	_capsule(hip_l, "LegLeft", 0.07, 0.78, Vector3(0, -0.39, 0), trousers)
+	_box(hip_l, "ShoeLeft", Vector3(0.11, 0.07, 0.27), Vector3(0, -0.815, -0.03), shoes)
+	var hip_r := _pivot(avatar, "LegRightPivot", Vector3(0.09, 0.85, 0))
+	_capsule(hip_r, "LegRight", 0.07, 0.78, Vector3(0, -0.39, 0), trousers)
+	_box(hip_r, "ShoeRight", Vector3(0.11, 0.07, 0.27), Vector3(0, -0.815, -0.03), shoes)
 	# Hips and torso: broad shoulders.
 	_box(avatar, "Hips", Vector3(0.36, 0.18, 0.21), Vector3(0, 0.9, 0), trousers)
 	_capsule(avatar, "Torso", 0.165, 0.62, Vector3(0, 1.24, 0), shirt, 1.3)
 	_box(avatar, "ShoulderLeft", Vector3(0.12, 0.1, 0.2), Vector3(-0.21, 1.48, 0), shirt)
 	_box(avatar, "ShoulderRight", Vector3(0.12, 0.1, 0.2), Vector3(0.21, 1.48, 0), shirt)
-	# Arms hanging at the sides, hands in skin tone.
-	var arm_left := _capsule(avatar, "ArmLeft", 0.055, 0.58, Vector3(-0.27, 1.16, 0), shirt)
-	arm_left.rotation.z = 0.1
-	var arm_right := _capsule(avatar, "ArmRight", 0.055, 0.58, Vector3(0.27, 1.16, 0), shirt)
-	arm_right.rotation.z = -0.1
-	_sphere(avatar, "HandLeft", 0.05, Vector3(-0.3, 0.84, 0), skin)
-	_sphere(avatar, "HandRight", 0.05, Vector3(0.3, 0.84, 0), skin)
+	# Arms hanging at the sides from shoulder pivots, hands in skin tone.
+	var arm_l := _pivot(avatar, "ArmLeftPivot", Vector3(-0.27, 1.44, 0), 0.1)
+	_capsule(arm_l, "ArmLeft", 0.055, 0.58, Vector3(0, -0.28, 0), shirt)
+	_sphere(arm_l, "HandLeft", 0.05, Vector3(-0.03, -0.60, 0), skin)
+	var arm_r := _pivot(avatar, "ArmRightPivot", Vector3(0.27, 1.44, 0), -0.1)
+	_capsule(arm_r, "ArmRight", 0.055, 0.58, Vector3(0, -0.28, 0), shirt)
+	_sphere(arm_r, "HandRight", 0.05, Vector3(0.03, -0.60, 0), skin)
+	# The right hand grips a taken photo frame (see player.gd).
+	var anchor := Node3D.new()
+	anchor.name = "HandAnchor"
+	anchor.position = Vector3(0.03, -0.60, 0)
+	arm_r.add_child(anchor)
 	# Neck, head, short hair.
 	_cylinder(avatar, "Neck", 0.05, 0.055, 0.09, Vector3(0, 1.52, 0), skin)
 	_sphere(avatar, "Head", 0.115, Vector3(0, 1.64, 0), skin)
@@ -208,21 +233,28 @@ static func _build_female(avatar: Node3D) -> void:
 	var top := _mat(Color(0.92, 0.87, 0.78))
 	var dress := _mat(Color(0.72, 0.23, 0.32))
 	var shoes := _mat(Color(0.25, 0.12, 0.14), 0.6)
-	# Legs below the dress and small shoes.
-	_capsule(avatar, "LegLeft", 0.055, 0.62, Vector3(-0.08, 0.36, 0), skin)
-	_capsule(avatar, "LegRight", 0.055, 0.62, Vector3(0.08, 0.36, 0), skin)
-	_box(avatar, "ShoeLeft", Vector3(0.09, 0.06, 0.24), Vector3(-0.08, 0.03, -0.03), shoes)
-	_box(avatar, "ShoeRight", Vector3(0.09, 0.06, 0.24), Vector3(0.08, 0.03, -0.03), shoes)
+	# Legs below the dress and small shoes, hanging from hip pivots.
+	var hip_l := _pivot(avatar, "LegLeftPivot", Vector3(-0.08, 0.67, 0))
+	_capsule(hip_l, "LegLeft", 0.055, 0.62, Vector3(0, -0.31, 0), skin)
+	_box(hip_l, "ShoeLeft", Vector3(0.09, 0.06, 0.24), Vector3(0, -0.64, -0.03), shoes)
+	var hip_r := _pivot(avatar, "LegRightPivot", Vector3(0.08, 0.67, 0))
+	_capsule(hip_r, "LegRight", 0.055, 0.62, Vector3(0, -0.31, 0), skin)
+	_box(hip_r, "ShoeRight", Vector3(0.09, 0.06, 0.24), Vector3(0, -0.64, -0.03), shoes)
 	# Dress flaring from the waist to just above the knee, cream top.
 	_cylinder(avatar, "Dress", 0.17, 0.27, 0.56, Vector3(0, 0.78, 0), dress)
 	_capsule(avatar, "Torso", 0.145, 0.5, Vector3(0, 1.22, 0), top, 1.05)
-	# Slimmer arms.
-	var arm_left := _capsule(avatar, "ArmLeft", 0.048, 0.54, Vector3(-0.235, 1.12, 0), top)
-	arm_left.rotation.z = 0.1
-	var arm_right := _capsule(avatar, "ArmRight", 0.048, 0.54, Vector3(0.235, 1.12, 0), top)
-	arm_right.rotation.z = -0.1
-	_sphere(avatar, "HandLeft", 0.045, Vector3(-0.26, 0.82, 0), skin)
-	_sphere(avatar, "HandRight", 0.045, Vector3(0.26, 0.82, 0), skin)
+	# Slimmer arms, hanging from shoulder pivots.
+	var arm_l := _pivot(avatar, "ArmLeftPivot", Vector3(-0.235, 1.39, 0), 0.1)
+	_capsule(arm_l, "ArmLeft", 0.048, 0.54, Vector3(0, -0.27, 0), top)
+	_sphere(arm_l, "HandLeft", 0.045, Vector3(-0.025, -0.57, 0), skin)
+	var arm_r := _pivot(avatar, "ArmRightPivot", Vector3(0.235, 1.39, 0), -0.1)
+	_capsule(arm_r, "ArmRight", 0.048, 0.54, Vector3(0, -0.27, 0), top)
+	_sphere(arm_r, "HandRight", 0.045, Vector3(0.025, -0.57, 0), skin)
+	# The right hand grips a taken photo frame (see player.gd).
+	var anchor := Node3D.new()
+	anchor.name = "HandAnchor"
+	anchor.position = Vector3(0.025, -0.57, 0)
+	arm_r.add_child(anchor)
 	# Neck, head, long hair down the back.
 	_cylinder(avatar, "Neck", 0.045, 0.05, 0.09, Vector3(0, 1.44, 0), skin)
 	_sphere(avatar, "Head", 0.105, Vector3(0, 1.55, 0), skin)

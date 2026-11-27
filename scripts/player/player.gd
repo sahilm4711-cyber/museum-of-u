@@ -8,6 +8,7 @@ var door_prompt: Label
 const InputRouter = preload("res://scripts/player/input_router.gd")
 const CharacterData = preload("res://scripts/player/character_data.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
+const WalkCycle = preload("res://scripts/player/walk_cycle.gd")
 const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
 const HudButtons = preload("res://scripts/player/hud_buttons.gd")
 @onready var game_input: InputRouter = get_node("/root/GameInput")
@@ -75,6 +76,16 @@ var bob_frequency: float = BOB_FREQ
 var bob_amplitude: float = BOB_AMP
 var max_stamina: float = MAX_STAMINA
 var invert_y: bool = false
+# Procedural walk cycle (legs step, arms swing, body bobs).
+var _walk_cycle := WalkCycle.new()
+# Take a photo frame in hand: press S once. See _on_take_key_pressed().
+const FRAME_REACH := 2.2
+const FRAME_SCAN_INTERVAL := 0.15
+var take_prompt: Label
+var _held_frame: Node3D = null
+var _held_home := {}
+var _near_frame: Node3D = null
+var _frame_scan_timer := 0.0
 
 func _ready() -> void:
 	walk_speed = GameSettings.value("player.movement.walk_speed")
@@ -135,6 +146,14 @@ func _ready() -> void:
 	door_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(door_prompt)
 	door_prompt.hide()
+	# "Press S to take this frame" prompt, below the door prompt.
+	take_prompt = Label.new()
+	take_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	take_prompt.position = Vector2(-160, 90)
+	take_prompt.size = Vector2(320, 32)
+	take_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	door_layer.add_child(take_prompt)
+	take_prompt.hide()
 	if not GameSettings.replay_report.is_empty():
 		restore_bug_pose(GameSettings.replay_report.player)
 
@@ -237,7 +256,11 @@ func toggle_teleport_map() -> void:
 ## Swap the visible character mid-visit (from the HUD CHARACTER button):
 ## rebuild the player avatar as the chosen gender and keep the current
 ## view mode (whole character in TPP, head/hair hidden in FPP).
+## A frame held in hand goes back to its wall slot first, so it is not
+## lost with the old avatar.
 func switch_character(gender: String) -> void:
+	if _held_frame != null and is_instance_valid(_held_frame):
+		_put_back_frame()
 	if avatar != null and is_instance_valid(avatar):
 		avatar.queue_free()
 	avatar = CharacterModels.build_avatar(gender)
@@ -250,6 +273,117 @@ func open_character_select() -> void:
 	var application := get_tree().root.get_node_or_null("Application")
 	if application != null and application.has_method("open_character_select"):
 		application.open_character_select()
+
+## --- Take a photo frame in hand (press S once) ---
+##
+## One S press toggles take / put-back — no mouse click, no double press.
+## Walk up to a frame and press S once while standing still: the
+## character takes the frame in hand and holds it (the wall slot is left
+## empty). Walk back to the empty slot and press S once more: the
+## character sets the frame back in the wall.
+## S is also the backward key, so it only takes / puts back when the
+## player is standing still next to a frame (or holding a frame near its
+## home slot). While moving, S walks backwards as normal.
+
+func _is_standing_still() -> bool:
+	if Vector2(velocity.x, velocity.z).length() > 0.15:
+		return false
+	if game_input.using_controller():
+		return game_input.movement() == Vector2.ZERO
+	return not (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_D))
+
+func _on_take_key_pressed() -> void:
+	if _held_frame != null and is_instance_valid(_held_frame) and _near_home_slot():
+		_put_back_frame()
+		return
+	if _held_frame == null and _near_frame != null and is_instance_valid(_near_frame) and _is_standing_still():
+		_take_frame(_near_frame)
+
+func _hand_anchor() -> Node3D:
+	if avatar == null or not is_instance_valid(avatar):
+		return null
+	# The anchor lives under the right-arm pivot, not directly under the avatar.
+	return avatar.find_child("HandAnchor", true, false) as Node3D
+
+func _take_frame(frame: Node3D) -> void:
+	var anchor := _hand_anchor()
+	if anchor == null:
+		return
+	_held_home = {
+		"parent": frame.get_parent(),
+		"position": frame.position,
+		"rotation": frame.rotation,
+		"scale": frame.scale,
+		"global_position": frame.global_position,
+	}
+	frame.remove_from_group("photo_frames")
+	frame.set_meta("taken", true)
+	frame.reparent(anchor, false)
+	frame.position = Vector3(0, -0.22, 0)
+	frame.rotation = Vector3(0, PI, 0)
+	frame.scale = Vector3.ONE * 0.35
+	_held_frame = frame
+
+func _put_back_frame() -> void:
+	if _held_frame == null or not is_instance_valid(_held_frame) or _held_home.is_empty():
+		return
+	var frame := _held_frame
+	_held_frame = null
+	frame.reparent(_held_home["parent"], false)
+	frame.position = _held_home["position"]
+	frame.rotation = _held_home["rotation"]
+	frame.scale = _held_home["scale"]
+	frame.set_meta("taken", false)
+	frame.add_to_group("photo_frames")
+	_held_home = {}
+
+func _near_home_slot() -> bool:
+	if _held_frame == null or _held_home.is_empty():
+		return false
+	var home: Vector3 = _held_home["global_position"]
+	return global_position.distance_to(home) <= FRAME_REACH
+
+## Nearest wall frame in front of the player, within reach. Scanned a few
+## times a second (there can be hundreds of frames in the museum).
+func _scan_near_frame() -> void:
+	_near_frame = null
+	if get_tree() == null or camera == null:
+		return
+	var forward := -camera.global_transform.basis.z
+	var best: Node3D = null
+	var best_dist := FRAME_REACH
+	for frame in get_tree().get_nodes_in_group("photo_frames"):
+		var node := frame as Node3D
+		if node == null:
+			continue
+		var to: Vector3 = node.global_position - global_position
+		var dist := to.length()
+		if dist > FRAME_REACH:
+			continue
+		if to.normalized().dot(forward) < 0.35:
+			continue
+		if best == null or dist < best_dist:
+			best = node
+			best_dist = dist
+	_near_frame = best
+
+func _update_take_prompt(delta: float) -> void:
+	if take_prompt == null:
+		return
+	take_prompt.hide()
+	if vr != null or not _cursor_locked or not game_input.focused:
+		return
+	_frame_scan_timer -= delta
+	if _frame_scan_timer <= 0.0:
+		_frame_scan_timer = FRAME_SCAN_INTERVAL
+		_scan_near_frame()
+	if _held_frame != null and is_instance_valid(_held_frame):
+		if _near_home_slot():
+			take_prompt.text = "Press S to put it back"
+			take_prompt.show()
+	elif _near_frame != null and is_instance_valid(_near_frame):
+		take_prompt.text = "Press S to take this frame"
+		take_prompt.show()
 
 ## Switch between third-person (PUBG-style, default) and first-person.
 ## In third-person the whole character is visible; in first-person the
@@ -323,6 +457,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("open_map"):
 		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
 			toggle_teleport_map()
+
+	# Take a photo frame (press S once). S is also the backward key, so
+	# it only takes / puts back when the player is standing still next
+	# to a frame; while moving, S walks backwards as normal.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_S:
+		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
+			_on_take_key_pressed()
 
 	# Camera view toggle (V): third-person / first-person
 	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("toggle_camera_view"):
@@ -409,6 +550,13 @@ func _physics_process(delta: float) -> void:
 
 	_try_stair_step(Vector3(velocity.x,0,velocity.z) * delta)
 	move_and_slide()
+
+	# Procedural walk cycle: legs step, arms swing, body bobs — driven by
+	# the distance actually travelled, so the feet plant instead of slide.
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	var walking := is_on_floor() and planar_speed > 0.3
+	_walk_cycle.step(avatar, delta, planar_speed, walking, _is_crouching)
+	_update_take_prompt(delta)
 
 	# Head Bob & Footsteps
 	_process_head_bob(delta, direction.length() > 0.1 and is_on_floor(), current_speed)

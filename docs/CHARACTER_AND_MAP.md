@@ -1,8 +1,36 @@
-# Character select (v3: on-screen MAP + CHARACTER buttons) + teleport map
+# Character select (v4: real walk cycle + take a frame with S) + teleport map
 
 Two features added on top of Museum of U V1.0 (Godot 4.7, MIT code).
 
-## 0. NEW in v3 — MAP and CHARACTER buttons on screen
+## 0. NEW in v4 — real walking, step by step + take a frame in hand
+
+**Real walk cycle:** the character no longer glides with stiff legs.
+Legs step alternately from the hips, arms swing opposite to the legs,
+the body bobs twice per stride and leans slightly forward while moving.
+The step speed matches the walking speed, so the feet plant and step
+instead of sliding. When you stop, the legs settle back to neutral. The
+entrance companion stands still with a subtle idle breathing sway.
+
+**Take a photo frame in hand — press S once:** walk up to any photo
+frame on the wall. When you are close and facing it, the game shows
+**"Press S to take this frame"**. Press **S once** while standing still
+and the character takes the frame in hand and holds it (the wall slot
+is left empty). Walk around with it — it stays in the hand while you
+walk. To put it back, walk to the empty spot on the wall; the prompt
+says **"Press S to put it back"** — press **S once** and the character
+sets the frame back in the wall, exactly where it came from.
+
+**The S key rule (S is also the backward key):** S only takes / puts
+back a frame when you are **standing still** next to a frame (or holding
+a frame near its empty wall slot). **While you are moving, S walks
+backwards as normal** — it never grabs a frame by accident. No mouse
+click and no double-press is needed: one S press toggles take / put
+back. If you change character from the CHARACTER button while holding
+a frame, the frame goes back to its wall slot first, so it is never
+lost. The controls hint lists: `S, standing still near a frame: take
+it — press S again to put it back`.
+
+## 1. NEW in v3 — MAP and CHARACTER buttons on screen
 
 While you are walking in the museum you can now **see** two big buttons
 at the top right of the screen: **MAP** and **CHARACTER**.
@@ -158,3 +186,14 @@ no new paid dependencies, and the MIT `LICENSE` file is unchanged.
    there. Tap **CHARACTER** → the "Who are you?" select opens; pick
    **Male visitor** → you are now the male, the **female is standing at
    the entrance**, then **Back to museum** resumes the game.
+8. Walk with WASD and watch the character's legs: left and right legs
+   step one after the other, arms swing the opposite way, the body
+   bobs a little — and the feet step without sliding. Stop: the legs
+   come back to standing straight.
+9. Take a frame: walk up to any photo on a wall until **"Press S to
+   take this frame"** appears, stand still and press **S once** → the
+   character holds the frame in the right hand (you can see it in
+   third-person) and the wall slot is empty. Walk around with it. Walk
+   back to the empty slot until **"Press S to put it back"** appears,
+   press **S once** → the frame is back on the wall. While walking,
+   press S → you walk backwards, no frame is grabbed.

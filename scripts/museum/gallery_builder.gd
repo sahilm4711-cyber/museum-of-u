@@ -685,6 +685,10 @@ static func frame(parent: Node3D, entry: Dictionary, index: int, storage_index :
 	holder.position=slot.at
 	holder.rotation.y=slot.yaw
 	parent.add_child(holder)
+	# Wall frames (not stored/leaning ones) can be taken in hand:
+	# the player finds the nearest one through this group.
+	if storage_index < 0:
+		holder.add_to_group("photo_frames")
 	var mat:=material(Color(.92,.91,.87))
 	mesh_box(holder,Vector3(0,0,.035),Vector3(aperture.x+.22,aperture.y+.22,.04),mat)
 	var rail:=material([Color(.10,.12,.13),Color(.80,.80,.77),Color(.61,.42,.24)][index%3])
