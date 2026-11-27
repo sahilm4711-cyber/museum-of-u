@@ -11,7 +11,11 @@ extends RefCounted
 ## Avatars built from imported .glb models have no pivots and are left
 ## alone (they keep their old behaviour).
 
-const STRIDE_LENGTH := 0.7
+## One step covers one stride of ground. STRIDE_LENGTH is matched to
+## the v6 leg lengths (hip to foot: male 0.89 m, female 0.84 m) — a step
+## is 2 * leg * sin(LEG_SWING), about 0.85 / 0.80 m, so 0.82 keeps the
+## feet planted instead of sliding.
+const STRIDE_LENGTH := 0.82
 const LEG_SWING := 0.5
 const ARM_SWING := 0.35
 const BOB_HEIGHT := 0.035

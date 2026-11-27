@@ -29,6 +29,15 @@ extends RefCounted
 ## with hem layer, sash with bow, cap sleeves). All face parts are named
 ## "Head..." and all hair parts "Hair...", so hide_first_person_parts
 ## still hides exactly the head and hair in first-person view.
+##
+## Proportions (v6): rebuilt to a realistic 7.5-head human canon
+## (PUBG-like silhouette). Heads are ovals, not balls (width ~0.75x
+## height); torsos are elliptical (depth ~0.6x width) with separate
+## chest / waist / hip segments; hip joints sit at 50% of height with
+## knees at mid-leg; shoulder joints are ~2 head-heights apart; arms
+## reach mid-thigh. Heights are unchanged (male 1.78 m, female 1.68 m)
+## and every pivot / node name the player, walk cycle and emotes use is
+## kept, so movement, emotes and the K take-frame keep working.
 const MALE_HEIGHT := 1.78
 const FEMALE_HEIGHT := 1.68
 const MODEL_DIRS := ["res://assets/models/characters/"]
@@ -197,46 +206,49 @@ static func _pivot(parent: Node3D, node_name: String, pos: Vector3, tilt_z := 0.
 	parent.add_child(pivot)
 	return pivot
 
-## A thin cloth-fold strip lying on a tapered (cylinder) body part: it is
-## placed on the surface at `angle` radians from the front (-Z) and
+## A thin cloth-fold strip lying on a tapered elliptical body part: it
+## is placed on the surface at `angle` radians from the front (-Z) and
 ## rotated to face outwards, so it reads as a fold instead of floating.
-static func _strip(parent: Node3D, node_name: String, size: Vector3, radius: float, y: float, angle: float, material: Material) -> MeshInstance3D:
-	var part := _box(parent, node_name, size, Vector3(radius * sin(angle), y, -radius * cos(angle)), material)
+## `rx` / `rz` are the body's half-width / half-depth at that height.
+static func _strip(parent: Node3D, node_name: String, size: Vector3, rx: float, rz: float, y: float, angle: float, material: Material) -> MeshInstance3D:
+	var part := _box(parent, node_name, size, Vector3(rx * sin(angle), y, -rz * cos(angle)), material)
 	part.rotation.y = PI - angle
 	return part
 
 # ---------------------------------------------------------------------- face
 
-## Z of the head-sphere surface at horizontal offset `x` and vertical
-## offset `dy` from the head centre. Faces look towards -Z.
-static func _front_z(head_r: float, x: float, dy: float) -> float:
-	var v := head_r * head_r - x * x - dy * dy
+## Z of the head surface at horizontal offset `x` and vertical offset
+## `dy` from the head centre, for an ellipsoidal head with half-axes
+## `rx` / `ry` / `rz`. Faces look towards -Z.
+static func _front_z(rx: float, ry: float, rz: float, x: float, dy: float) -> float:
+	var v := 1.0 - (x / rx) * (x / rx) - (dy / ry) * (dy / ry)
 	if v < 0.0001:
 		v = 0.0001
-	return -sqrt(v)
+	return -rz * sqrt(v)
 
 ## A full face: eyes (white + iris + pupil), eyebrows, nose with tip,
 ## ears, and lips. Every part is named "Head..." so the first-person
 ## hide logic (name contains "head") hides the whole face with the head.
-static func _face_detailed(parent: Node3D, head_y: float, head_r: float, eye_dx: float, skin: Material, iris_color: Color, lip_color: Color, brow_h: float) -> void:
+static func _face_detailed(parent: Node3D, head_y: float, head_rx: float, head_ry: float, head_rz: float, eye_dx: float, skin: Material, iris_color: Color, lip_color: Color, brow_h: float) -> void:
 	var eye_y := head_y + 0.01
-	var z_eye := _front_z(head_r, eye_dx, 0.01)
-	var z_brow := _front_z(head_r, eye_dx, 0.044)
-	var z_nose := _front_z(head_r, 0.0, -0.018)
-	var z_lip := _front_z(head_r, 0.0, -0.058)
+	var z_eye := _front_z(head_rx, head_ry, head_rz, eye_dx, 0.01)
+	var z_brow := _front_z(head_rx, head_ry, head_rz, eye_dx, 0.044)
+	var z_nose := _front_z(head_rx, head_ry, head_rz, 0.0, -0.018)
+	var z_lip := _front_z(head_rx, head_ry, head_rz, 0.0, -0.058)
 	var white := _mat(Color(0.96, 0.96, 0.94), 0.35)
 	var iris := _mat(iris_color, 0.35)
 	var dark := _mat(Color(0.05, 0.04, 0.03), 0.4)
 	var lips := _mat(lip_color, 0.55)
+	var brow_w := eye_dx * 1.15
 	for side in [-1.0, 1.0]:
 		var x: float = side * eye_dx
 		var left: bool = side < 0.0
 		_sphere(parent, "HeadEyeWhiteLeft" if left else "HeadEyeWhiteRight", 0.014, Vector3(x, eye_y, z_eye + 0.008), white)
 		_sphere(parent, "HeadEyeIrisLeft" if left else "HeadEyeIrisRight", 0.009, Vector3(x, eye_y, z_eye - 0.002), iris)
 		_sphere(parent, "HeadEyePupilLeft" if left else "HeadEyePupilRight", 0.0045, Vector3(x, eye_y, z_eye - 0.008), dark)
-		var brow := _box(parent, "HeadBrowLeft" if left else "HeadBrowRight", Vector3(0.05, brow_h, 0.012), Vector3(x, eye_y + 0.034, z_brow + 0.002), dark)
+		var brow := _box(parent, "HeadBrowLeft" if left else "HeadBrowRight", Vector3(brow_w, brow_h, 0.012), Vector3(x, eye_y + 0.034, z_brow + 0.002), dark)
 		brow.rotation.z = 0.12 * side
-		_sphere_scaled(parent, "HeadEarLeft" if left else "HeadEarRight", 0.028, Vector3(side * head_r * 0.98, head_y, 0), skin, Vector3(0.4, 1.0, 0.7))
+		_sphere_scaled(parent, "HeadEarLeft" if left else "HeadEarRight", 0.028, Vector3(side * head_rx * 0.97, head_y, 0), skin, Vector3(0.4, 1.0, 0.7))
 	# Nose: bridge + tip.
 	_box(parent, "HeadNose", Vector3(0.022, 0.035, 0.02), Vector3(0, head_y - 0.018, z_nose + 0.002), skin)
 	_sphere(parent, "HeadNoseTip", 0.012, Vector3(0, head_y - 0.035, z_nose - 0.006), skin)
@@ -272,62 +284,71 @@ static func _build_male(avatar: Node3D) -> void:
 	var belt_mat := _mat(Color(0.08, 0.07, 0.07), 0.6)
 	var buckle := _mat(Color(0.75, 0.62, 0.25), 0.4)
 	var shoes := _mat(Color(0.08, 0.07, 0.07), 0.6)
-	# Segmented legs (thigh + knee + shin) hanging from hip pivots so
-	# they can step; shoes with a toe cap. Pivot positions unchanged.
+	# v6 proportions (1.78 m, 7.5-head canon): hip joints at 0.89 m
+	# (legs = 50% of height), knees at mid-leg, shoulder joints at
+	# 1.46 m and 0.45 m apart, arms reaching mid-thigh.
 	for side in [-1.0, 1.0]:
 		var left: bool = side < 0.0
-		var hip := _pivot(avatar, "LegLeftPivot" if left else "LegRightPivot", Vector3(side * 0.09, 0.85, 0))
-		_capsule(hip, "LegLeftThigh" if left else "LegRightThigh", 0.07, 0.42, Vector3(0, -0.21, 0), trousers)
-		_sphere(hip, "LegLeftKnee" if left else "LegRightKnee", 0.062, Vector3(0, -0.44, 0), trousers)
-		_capsule(hip, "LegLeftShin" if left else "LegRightShin", 0.055, 0.36, Vector3(0, -0.62, 0), trousers_dark)
-		_box(hip, "ShoeLeft" if left else "ShoeRight", Vector3(0.11, 0.07, 0.27), Vector3(0, -0.815, -0.03), shoes)
-		_box(hip, "ShoeLeftToe" if left else "ShoeRightToe", Vector3(0.11, 0.05, 0.09), Vector3(0, -0.825, -0.165), shoes)
-	# Hips, belt with buckle, and a tapered jacket torso.
-	_box(avatar, "Hips", Vector3(0.36, 0.18, 0.21), Vector3(0, 0.9, 0), trousers)
-	_box(avatar, "Belt", Vector3(0.37, 0.045, 0.22), Vector3(0, 1.0, 0), belt_mat)
-	_box(avatar, "BeltBuckle", Vector3(0.06, 0.035, 0.015), Vector3(0, 1.0, -0.115), buckle)
-	_cylinder(avatar, "Torso", 0.205, 0.18, 0.42, Vector3(0, 1.28, 0), jacket)
-	# Shirt V, lapels, collar, buttons and cloth-fold hints.
-	_box(avatar, "ShirtFront", Vector3(0.11, 0.24, 0.02), Vector3(0, 1.37, -0.195), shirt)
-	_box_rot(avatar, "LapelLeft", Vector3(0.05, 0.16, 0.015), Vector3(-0.075, 1.38, -0.20), jacket_dark, Vector3(0, 0, 0.35))
-	_box_rot(avatar, "LapelRight", Vector3(0.05, 0.16, 0.015), Vector3(0.075, 1.38, -0.20), jacket_dark, Vector3(0, 0, -0.35))
-	_box_rot(avatar, "CollarLeft", Vector3(0.07, 0.03, 0.05), Vector3(-0.055, 1.51, -0.05), shirt, Vector3(0, 0, 0.2))
-	_box_rot(avatar, "CollarRight", Vector3(0.07, 0.03, 0.05), Vector3(0.055, 1.51, -0.05), shirt, Vector3(0, 0, -0.2))
-	_box(avatar, "CollarBack", Vector3(0.14, 0.03, 0.04), Vector3(0, 1.51, 0.06), shirt)
-	_sphere(avatar, "ButtonTop", 0.011, Vector3(0, 1.18, -0.19), belt_mat)
-	_sphere(avatar, "ButtonBottom", 0.011, Vector3(0, 1.09, -0.185), belt_mat)
-	_strip(avatar, "FoldLeft", Vector3(0.016, 0.26, 0.012), 0.19, 1.24, -0.6, jacket_dark)
-	_strip(avatar, "FoldRight", Vector3(0.016, 0.26, 0.012), 0.19, 1.24, 0.6, jacket_dark)
-	_box(avatar, "ShoulderLeft", Vector3(0.13, 0.1, 0.21), Vector3(-0.215, 1.48, 0), jacket)
-	_box(avatar, "ShoulderRight", Vector3(0.13, 0.1, 0.21), Vector3(0.215, 1.48, 0), jacket)
-	# Segmented arms (upper arm + elbow + forearm + shirt cuff) hanging
-	# from shoulder pivots; hands with fingers and thumb.
+		var hip := _pivot(avatar, "LegLeftPivot" if left else "LegRightPivot", Vector3(side * 0.088, 0.89, 0))
+		_capsule(hip, "LegLeftThigh" if left else "LegRightThigh", 0.068, 0.44, Vector3(0, -0.22, 0), trousers)
+		_sphere(hip, "LegLeftKnee" if left else "LegRightKnee", 0.06, Vector3(0, -0.445, 0), trousers)
+		_capsule(hip, "LegLeftShin" if left else "LegRightShin", 0.052, 0.40, Vector3(0, -0.645, 0), trousers_dark)
+		_box(hip, "ShoeLeft" if left else "ShoeRight", Vector3(0.11, 0.07, 0.28), Vector3(0, -0.855, -0.035), shoes)
+		_box(hip, "ShoeLeftToe" if left else "ShoeRightToe", Vector3(0.11, 0.05, 0.09), Vector3(0, -0.865, -0.175), shoes)
+	# Hips, belt with buckle, and a shaped jacket torso: chest / waist
+	# as separate tapered, elliptical segments (depth ~0.6x width),
+	# not one straight round tube.
+	_box(avatar, "Hips", Vector3(0.36, 0.16, 0.22), Vector3(0, 0.98, 0), trousers)
+	_box(avatar, "Belt", Vector3(0.33, 0.045, 0.21), Vector3(0, 1.06, 0), belt_mat)
+	_box(avatar, "BeltBuckle", Vector3(0.06, 0.035, 0.015), Vector3(0, 1.06, -0.105), buckle)
+	var chest := _cylinder(avatar, "Torso", 0.20, 0.185, 0.24, Vector3(0, 1.35, 0), jacket)
+	chest.scale.z = 0.60
+	var waist := _cylinder(avatar, "Waist", 0.18, 0.16, 0.18, Vector3(0, 1.14, 0), jacket)
+	waist.scale.z = 0.62
+	# Shirt V, lapels, collar, buttons and cloth-fold hints on the
+	# elliptical chest front (front surface z ~ -0.12).
+	_box(avatar, "ShirtFront", Vector3(0.11, 0.24, 0.02), Vector3(0, 1.37, -0.125), shirt)
+	_box_rot(avatar, "LapelLeft", Vector3(0.05, 0.16, 0.015), Vector3(-0.075, 1.38, -0.122), jacket_dark, Vector3(0, 0, 0.35))
+	_box_rot(avatar, "LapelRight", Vector3(0.05, 0.16, 0.015), Vector3(0.075, 1.38, -0.122), jacket_dark, Vector3(0, 0, -0.35))
+	_box_rot(avatar, "CollarLeft", Vector3(0.07, 0.03, 0.05), Vector3(-0.055, 1.505, -0.04), shirt, Vector3(0, 0, 0.2))
+	_box_rot(avatar, "CollarRight", Vector3(0.07, 0.03, 0.05), Vector3(0.055, 1.505, -0.04), shirt, Vector3(0, 0, -0.2))
+	_box(avatar, "CollarBack", Vector3(0.14, 0.03, 0.04), Vector3(0, 1.505, 0.06), shirt)
+	_sphere(avatar, "ButtonTop", 0.011, Vector3(0, 1.18, -0.115), belt_mat)
+	_sphere(avatar, "ButtonBottom", 0.011, Vector3(0, 1.09, -0.11), belt_mat)
+	_strip(avatar, "FoldLeft", Vector3(0.016, 0.26, 0.012), 0.19, 0.114, 1.32, -0.6, jacket_dark)
+	_strip(avatar, "FoldRight", Vector3(0.016, 0.26, 0.012), 0.19, 0.114, 1.32, 0.6, jacket_dark)
+	_box(avatar, "ShoulderLeft", Vector3(0.10, 0.09, 0.19), Vector3(-0.205, 1.47, 0), jacket)
+	_box(avatar, "ShoulderRight", Vector3(0.10, 0.09, 0.19), Vector3(0.205, 1.47, 0), jacket)
+	# Longer segmented arms (upper arm + elbow + forearm + shirt cuff)
+	# hanging from shoulder pivots; hands with fingers reach mid-thigh.
 	for side in [-1.0, 1.0]:
 		var left: bool = side < 0.0
-		var arm := _pivot(avatar, "ArmLeftPivot" if left else "ArmRightPivot", Vector3(side * 0.27, 1.44, 0), 0.1 if left else -0.1)
-		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.055, 0.30, Vector3(0, -0.15, 0), jacket)
-		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.05, Vector3(0, -0.31, 0), jacket)
-		_capsule(arm, "ArmLeftForearm" if left else "ArmRightForearm", 0.048, 0.28, Vector3(0, -0.45, 0), jacket)
-		_cylinder(arm, "ArmLeftCuff" if left else "ArmRightCuff", 0.052, 0.052, 0.04, Vector3(0, -0.565, 0), shirt)
-		_hand(arm, side, Vector3(side * 0.03, -0.60, 0), Vector3(0.07, 0.09, 0.04), skin, "HandLeft" if left else "HandRight")
+		var arm := _pivot(avatar, "ArmLeftPivot" if left else "ArmRightPivot", Vector3(side * 0.225, 1.46, 0), 0.1 if left else -0.1)
+		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.052, 0.32, Vector3(0, -0.16, 0), jacket)
+		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.048, Vector3(0, -0.32, 0), jacket)
+		_capsule(arm, "ArmLeftForearm" if left else "ArmRightForearm", 0.045, 0.30, Vector3(0, -0.47, 0), jacket)
+		_cylinder(arm, "ArmLeftCuff" if left else "ArmRightCuff", 0.05, 0.05, 0.04, Vector3(0, -0.60, 0), shirt)
+		_hand(arm, side, Vector3(side * 0.03, -0.655, 0), Vector3(0.07, 0.085, 0.04), skin, "HandLeft" if left else "HandRight")
 	# The right hand grips a taken photo frame (see player.gd).
 	var anchor := Node3D.new()
 	anchor.name = "HandAnchor"
-	anchor.position = Vector3(0.03, -0.60, 0)
+	anchor.position = Vector3(0.03, -0.655, 0)
 	avatar.get_node("ArmRightPivot").add_child(anchor)
-	# Neck, head, styled hair with a fringe, and the detailed face.
-	_cylinder(avatar, "Neck", 0.05, 0.055, 0.09, Vector3(0, 1.52, 0), skin)
-	_sphere(avatar, "Head", 0.115, Vector3(0, 1.64, 0), skin)
-	var hair := _sphere(avatar, "Hair", 0.12, Vector3(0, 1.675, 0.012), hair_mat)
-	hair.scale = Vector3(1.0, 0.72, 1.0)
+	# Neck, head (oval: narrower than tall), styled hair with a fringe,
+	# and the detailed face.
+	_cylinder(avatar, "Neck", 0.05, 0.055, 0.09, Vector3(0, 1.51, 0), skin)
+	var head := _sphere(avatar, "Head", 0.115, Vector3(0, 1.66, 0), skin)
+	head.scale = Vector3(0.78, 1.03, 0.87)
+	var hair := _sphere(avatar, "Hair", 0.12, Vector3(0, 1.69, 0.012), hair_mat)
+	hair.scale = Vector3(0.82, 0.72, 0.92)
 	_box(avatar, "HairFringeLeft", Vector3(0.055, 0.05, 0.03), Vector3(-0.05, 1.705, -0.095), hair_mat)
 	_box(avatar, "HairFringeCenter", Vector3(0.055, 0.055, 0.03), Vector3(0, 1.71, -0.098), hair_mat)
 	_box(avatar, "HairFringeRight", Vector3(0.055, 0.05, 0.03), Vector3(0.05, 1.705, -0.095), hair_mat)
-	_sphere_scaled(avatar, "HairSideLeft", 0.05, Vector3(-0.105, 1.66, 0.01), hair_mat, Vector3(0.6, 1.0, 0.9))
-	_sphere_scaled(avatar, "HairSideRight", 0.05, Vector3(0.105, 1.66, 0.01), hair_mat, Vector3(0.6, 1.0, 0.9))
+	_sphere_scaled(avatar, "HairSideLeft", 0.05, Vector3(-0.095, 1.66, 0.01), hair_mat, Vector3(0.6, 1.0, 0.9))
+	_sphere_scaled(avatar, "HairSideRight", 0.05, Vector3(0.095, 1.66, 0.01), hair_mat, Vector3(0.6, 1.0, 0.9))
 	_box(avatar, "HairBack", Vector3(0.2, 0.12, 0.05), Vector3(0, 1.63, 0.09), hair_mat)
 	_sphere_scaled(avatar, "HairTuft", 0.035, Vector3(0.04, 1.755, -0.01), hair_mat, Vector3(1.0, 0.5, 1.0))
-	_face_detailed(avatar, 1.64, 0.115, 0.042, skin, Color(0.25, 0.15, 0.08), Color(0.55, 0.25, 0.22), 0.011)
+	_face_detailed(avatar, 1.66, 0.0897, 0.1185, 0.10, 0.038, skin, Color(0.25, 0.15, 0.08), Color(0.55, 0.25, 0.22), 0.011)
 
 # ----------------------------------------------------------------- female
 
@@ -339,59 +360,67 @@ static func _build_female(avatar: Node3D) -> void:
 	var dress_dark := _mat(Color(0.58, 0.17, 0.25))
 	var sash_mat := _mat(Color(0.85, 0.70, 0.35), 0.5)
 	var shoes := _mat(Color(0.25, 0.12, 0.14), 0.6)
-	# Segmented legs (thigh + knee + shin) below the dress, hanging from
-	# hip pivots; small shoes with a toe cap. Pivot positions unchanged.
+	# v6 proportions (1.68 m, 7.5-head canon): hip joints at 0.84 m
+	# (legs = 50% of height), knees at mid-leg, shoulder joints at
+	# 1.375 m and 0.39 m apart, arms reaching mid-thigh.
 	for side in [-1.0, 1.0]:
 		var left: bool = side < 0.0
-		var hip := _pivot(avatar, "LegLeftPivot" if left else "LegRightPivot", Vector3(side * 0.08, 0.67, 0))
-		_capsule(hip, "LegLeftThigh" if left else "LegRightThigh", 0.055, 0.32, Vector3(0, -0.16, 0), skin)
-		_sphere(hip, "LegLeftKnee" if left else "LegRightKnee", 0.05, Vector3(0, -0.33, 0), skin)
-		_capsule(hip, "LegLeftShin" if left else "LegRightShin", 0.045, 0.30, Vector3(0, -0.48, 0), skin)
-		_box(hip, "ShoeLeft" if left else "ShoeRight", Vector3(0.09, 0.06, 0.24), Vector3(0, -0.64, -0.03), shoes)
-		_box(hip, "ShoeLeftToe" if left else "ShoeRightToe", Vector3(0.09, 0.045, 0.07), Vector3(0, -0.645, -0.145), shoes)
-		_box(hip, "ShoeLeftHeel" if left else "ShoeRightHeel", Vector3(0.08, 0.03, 0.05), Vector3(0, -0.655, 0.08), shoes)
-	# Flared dress with a darker hem layer, fitted bodice with a waist
-	# taper, gold sash with a bow, and cloth-fold hints on the skirt.
-	_cylinder(avatar, "Dress", 0.15, 0.27, 0.56, Vector3(0, 0.78, 0), dress)
-	_cylinder(avatar, "DressHem", 0.24, 0.295, 0.12, Vector3(0, 0.55, 0), dress_dark)
-	_cylinder(avatar, "Torso", 0.16, 0.15, 0.32, Vector3(0, 1.26, 0), top)
-	_cylinder(avatar, "Sash", 0.165, 0.165, 0.05, Vector3(0, 1.10, 0), sash_mat)
-	_sphere_scaled(avatar, "SashBowLeft", 0.035, Vector3(-0.05, 1.10, -0.16), sash_mat, Vector3(1.0, 0.7, 0.5))
-	_sphere_scaled(avatar, "SashBowRight", 0.035, Vector3(0.05, 1.10, -0.16), sash_mat, Vector3(1.0, 0.7, 0.5))
-	_sphere(avatar, "SashKnot", 0.025, Vector3(0, 1.10, -0.165), sash_mat)
-	_box(avatar, "Neckline", Vector3(0.09, 0.02, 0.015), Vector3(0, 1.40, -0.152), dress)
-	_strip(avatar, "FoldLeft", Vector3(0.015, 0.30, 0.012), 0.21, 0.78, -0.5, dress_dark)
-	_strip(avatar, "FoldCenter", Vector3(0.015, 0.30, 0.012), 0.21, 0.78, 0.0, dress_dark)
-	_strip(avatar, "FoldRight", Vector3(0.015, 0.30, 0.012), 0.21, 0.78, 0.5, dress_dark)
+		var hip := _pivot(avatar, "LegLeftPivot" if left else "LegRightPivot", Vector3(side * 0.082, 0.84, 0))
+		_capsule(hip, "LegLeftThigh" if left else "LegRightThigh", 0.052, 0.42, Vector3(0, -0.21, 0), skin)
+		_sphere(hip, "LegLeftKnee" if left else "LegRightKnee", 0.048, Vector3(0, -0.42, 0), skin)
+		_capsule(hip, "LegLeftShin" if left else "LegRightShin", 0.042, 0.38, Vector3(0, -0.61, 0), skin)
+		_box(hip, "ShoeLeft" if left else "ShoeRight", Vector3(0.09, 0.06, 0.25), Vector3(0, -0.81, -0.03), shoes)
+		_box(hip, "ShoeLeftToe" if left else "ShoeRightToe", Vector3(0.09, 0.045, 0.07), Vector3(0, -0.815, -0.15), shoes)
+		_box(hip, "ShoeLeftHeel" if left else "ShoeRightHeel", Vector3(0.08, 0.03, 0.05), Vector3(0, -0.825, 0.08), shoes)
+	# Knee-length flared dress (hem 0.42, wide enough that the knees
+	# stay inside it at full walk swing), fitted bodice with a waist
+	# taper, gold sash with a bow covering the bodice/skirt seam.
+	var dress_mesh := _cylinder(avatar, "Dress", 0.135, 0.30, 0.58, Vector3(0, 0.71, 0), dress)
+	dress_mesh.scale.z = 0.9
+	var hem := _cylinder(avatar, "DressHem", 0.28, 0.31, 0.12, Vector3(0, 0.47, 0), dress_dark)
+	hem.scale.z = 0.9
+	var torso := _cylinder(avatar, "Torso", 0.165, 0.135, 0.44, Vector3(0, 1.22, 0), top)
+	torso.scale.z = 0.63
+	var sash := _cylinder(avatar, "Sash", 0.14, 0.14, 0.05, Vector3(0, 1.00, 0), sash_mat)
+	sash.scale.z = 0.9
+	_sphere_scaled(avatar, "SashBowLeft", 0.035, Vector3(-0.05, 1.00, -0.13), sash_mat, Vector3(1.0, 0.7, 0.5))
+	_sphere_scaled(avatar, "SashBowRight", 0.035, Vector3(0.05, 1.00, -0.13), sash_mat, Vector3(1.0, 0.7, 0.5))
+	_sphere(avatar, "SashKnot", 0.025, Vector3(0, 1.00, -0.135), sash_mat)
+	_box(avatar, "Neckline", Vector3(0.09, 0.02, 0.015), Vector3(0, 1.40, -0.105), dress)
+	_strip(avatar, "FoldLeft", Vector3(0.015, 0.30, 0.012), 0.198, 0.178, 0.78, -0.5, dress_dark)
+	_strip(avatar, "FoldCenter", Vector3(0.015, 0.30, 0.012), 0.198, 0.178, 0.78, 0.0, dress_dark)
+	_strip(avatar, "FoldRight", Vector3(0.015, 0.30, 0.012), 0.198, 0.178, 0.78, 0.5, dress_dark)
 	# Cap sleeves on the shoulders.
-	_sphere_scaled(avatar, "SleeveLeft", 0.07, Vector3(-0.235, 1.42, 0), top, Vector3(1.0, 0.7, 1.0))
-	_sphere_scaled(avatar, "SleeveRight", 0.07, Vector3(0.235, 1.42, 0), top, Vector3(1.0, 0.7, 1.0))
+	_sphere_scaled(avatar, "SleeveLeft", 0.065, Vector3(-0.19, 1.385, 0), top, Vector3(1.0, 0.7, 1.0))
+	_sphere_scaled(avatar, "SleeveRight", 0.065, Vector3(0.19, 1.385, 0), top, Vector3(1.0, 0.7, 1.0))
 	# Slimmer segmented arms (upper arm + elbow + bare forearm with a
-	# cuff band) hanging from shoulder pivots; hands with fingers.
+	# cuff band) hanging from shoulder pivots; hands with fingers reach
+	# mid-thigh.
 	for side in [-1.0, 1.0]:
 		var left: bool = side < 0.0
-		var arm := _pivot(avatar, "ArmLeftPivot" if left else "ArmRightPivot", Vector3(side * 0.235, 1.39, 0), 0.1 if left else -0.1)
-		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.048, 0.26, Vector3(0, -0.13, 0), top)
-		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.042, Vector3(0, -0.27, 0), top)
-		_capsule(arm, "ArmLeftForearm" if left else "ArmRightForearm", 0.04, 0.26, Vector3(0, -0.40, 0), skin)
-		_cylinder(arm, "ArmLeftCuff" if left else "ArmRightCuff", 0.045, 0.045, 0.03, Vector3(0, -0.28, 0), top)
-		_hand(arm, side, Vector3(side * 0.025, -0.57, 0), Vector3(0.06, 0.08, 0.035), skin, "HandLeft" if left else "HandRight")
+		var arm := _pivot(avatar, "ArmLeftPivot" if left else "ArmRightPivot", Vector3(side * 0.195, 1.375, 0), 0.1 if left else -0.1)
+		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.042, 0.30, Vector3(0, -0.15, 0), top)
+		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.038, Vector3(0, -0.30, 0), top)
+		_capsule(arm, "ArmLeftForearm" if left else "ArmRightForearm", 0.036, 0.28, Vector3(0, -0.44, 0), skin)
+		_cylinder(arm, "ArmLeftCuff" if left else "ArmRightCuff", 0.04, 0.04, 0.03, Vector3(0, -0.29, 0), top)
+		_hand(arm, side, Vector3(side * 0.025, -0.62, 0), Vector3(0.06, 0.08, 0.035), skin, "HandLeft" if left else "HandRight")
 	# The right hand grips a taken photo frame (see player.gd).
 	var anchor := Node3D.new()
 	anchor.name = "HandAnchor"
-	anchor.position = Vector3(0.025, -0.57, 0)
+	anchor.position = Vector3(0.025, -0.62, 0)
 	avatar.get_node("ArmRightPivot").add_child(anchor)
-	# Neck, head, long hair with fringe, side locks, a hair tie and a
-	# clip, and the detailed face.
-	_cylinder(avatar, "Neck", 0.045, 0.05, 0.09, Vector3(0, 1.44, 0), skin)
-	_sphere(avatar, "Head", 0.105, Vector3(0, 1.55, 0), skin)
-	var hair := _sphere(avatar, "Hair", 0.11, Vector3(0, 1.585, 0.012), hair_mat)
-	hair.scale = Vector3(1.0, 0.75, 1.0)
-	_box(avatar, "HairFringe", Vector3(0.16, 0.045, 0.03), Vector3(0, 1.615, -0.088), hair_mat)
-	_box(avatar, "HairBack", Vector3(0.2, 0.55, 0.07), Vector3(0, 1.28, 0.10), hair_mat)
-	_box(avatar, "HairBackTip", Vector3(0.16, 0.10, 0.06), Vector3(0, 0.98, 0.10), hair_mat)
-	_box(avatar, "HairLeft", Vector3(0.05, 0.34, 0.06), Vector3(-0.11, 1.38, 0.02), hair_mat)
-	_box(avatar, "HairRight", Vector3(0.05, 0.34, 0.06), Vector3(0.11, 1.38, 0.02), hair_mat)
-	_box(avatar, "HairTie", Vector3(0.22, 0.035, 0.09), Vector3(0, 1.44, 0.10), sash_mat)
-	_sphere_scaled(avatar, "HairClip", 0.02, Vector3(0.065, 1.62, -0.055), sash_mat, Vector3(1.0, 0.6, 0.5))
-	_face_detailed(avatar, 1.55, 0.105, 0.038, skin, Color(0.25, 0.15, 0.08), Color(0.62, 0.28, 0.30), 0.009)
+	# Neck, head (oval: narrower than tall), long hair with fringe,
+	# side locks, a hair tie and a clip, and the detailed face.
+	_cylinder(avatar, "Neck", 0.045, 0.05, 0.09, Vector3(0, 1.475, 0), skin)
+	var head := _sphere(avatar, "Head", 0.105, Vector3(0, 1.57, 0), skin)
+	head.scale = Vector3(0.80, 1.07, 0.90)
+	var hair := _sphere(avatar, "Hair", 0.11, Vector3(0, 1.60, 0.012), hair_mat)
+	hair.scale = Vector3(0.80, 0.72, 0.90)
+	_box(avatar, "HairFringe", Vector3(0.16, 0.045, 0.03), Vector3(0, 1.625, -0.088), hair_mat)
+	_box(avatar, "HairBack", Vector3(0.19, 0.52, 0.065), Vector3(0, 1.22, 0.095), hair_mat)
+	_box(avatar, "HairBackTip", Vector3(0.16, 0.10, 0.06), Vector3(0, 0.93, 0.095), hair_mat)
+	_box(avatar, "HairLeft", Vector3(0.05, 0.32, 0.055), Vector3(-0.095, 1.33, 0.02), hair_mat)
+	_box(avatar, "HairRight", Vector3(0.05, 0.32, 0.055), Vector3(0.095, 1.33, 0.02), hair_mat)
+	_box(avatar, "HairTie", Vector3(0.21, 0.035, 0.08), Vector3(0, 1.42, 0.10), sash_mat)
+	_sphere_scaled(avatar, "HairClip", 0.02, Vector3(0.065, 1.62, -0.05), sash_mat, Vector3(1.0, 0.6, 0.5))
+	_face_detailed(avatar, 1.57, 0.084, 0.112, 0.0945, 0.034, skin, Color(0.25, 0.15, 0.08), Color(0.62, 0.28, 0.30), 0.009)
