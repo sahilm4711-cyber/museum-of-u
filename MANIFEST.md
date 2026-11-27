@@ -166,9 +166,7 @@ VR still hides the player avatar (the entrance companion stays visible).
    arm), and how the character turn feels with real input were not played.
 3. **The New Visit click flow** end-to-end by hand (tested
    programmatically, not by clicking).
-4. **The Linux re-export** — export templates were not installed on this
-   VM and the repo has no Linux preset, so the export itself was never
-   run here.
+4. **The Linux re-export — VERIFIED 2026-11-27 21:38 IST on this VM.** A Linux preset was added to `export_presets.cfg` (preset.2, export path `/home/professor/Downloads/Museum of U-Linux/Museum of U.x86_64`), export templates 4.7 were installed, and the headless `--export-release "Linux"` completed: `Museum of U.x86_64` (73 MB) + `Museum of U.pck` (385 MB). The exported game launches headless, loads settings and runs without crashing or script errors (startup output captured; it was still running when the 15 s test window ended, as a game should be).
 5. **VR mode** — avatar is hidden when VR starts (by design), but VR was
    not run.
 6. **makehuman-js `.glb` override** — the loader path is written but
