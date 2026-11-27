@@ -128,6 +128,154 @@ are generated from GDScript code, so there is nothing extra to upload.
   this frame" / "Press S to put it back"; the controls hint lists
   `S, standing still near a frame: take it — press S again to put it back`.
 
+## What v5.2 changes over v5.1 (Pro, 2026-11-27 23:48 IST: Japanese Virtual
+## Museum plan, section 7 — video TVs)
+##
+## Three wall-mounted televisions, one per public wing room: Reception
+## TV (Arrival Gallery, room 0), Sculpture Hall TV (room 1, the main
+## gallery) and Garden Lounge TV (room 2). The Cross Gallery (room 3)
+## gets no wall TV on purpose — its walls are lined with photo frames
+## and its floor is crowded with exhibits, so no wall stretch passes
+## the free-wall + clear-view checks. gallery_builder.gd installs them
+## on real walls found from the plan boundaries — a wall stretch long
+## enough for the 1.76 m TV, clear of photo frames (TV width + frame
+## width + gap), with standing room and a clear view in front (same
+## checks the photo slots use) and no partition between viewer and
+## screen; the spot nearest the room centre wins, so the TV sits
+## mid-wall. Each TV is a 1.6 x 0.9 m screen at 1.6 m centre height
+## with a visible dark frame, facing into the room.
+## New `scripts/museum/museum_tv.gd` owns each TV: a SubViewport
+## (640x360) shown through a ViewportTexture on the screen quad, so
+## one display path serves both modes. With a configured .ogv video
+## present it plays through Godot 4.7's VideoStreamPlayer (auto-play,
+## loop; `play()` takes no arguments in 4.7, restart is stop + play;
+## `expand = true` fills the screen). With no video file configured
+## or present — the repo ships none — it runs a slow slideshow of the
+## photos hanging in that same wing (a new photo every 5 s, title card
+## naming the photo and the room), collected lazily from the wing's
+## photo frames so photos that finish decoding later appear on their
+## own; a title card shows when the wing has no photos yet. The screen
+## is never black. `set_video(path)` changes a TV's source at runtime
+## and returns false (keeping the slideshow) when the file is missing
+## or is not a playable .ogv — a non-.ogv path logs a warning, because
+## Godot 4 plays Ogg Theora only; .mp4 cannot play. In slideshow mode
+## the viewport only re-renders when the slide changes.
+## New `scripts/player/video_panel.gd` (RefCounted, like painting_view)
+## owns the compact control panel (Play/Pause, Restart, volume slider
+## 0–100 %, Close; ~32 px buttons, Chrome-toolbar proportions):
+## ESC or E or Close closes it, the mouse is free while it is open
+## and locked again on close, and closing never stops the TV.
+## player.gd wires it in: "E Watch video" prompt (below the dog prompt
+## — the five prompts now stack door / view / take / dog / TV with a
+## 10 px gap), a TV scan (2.6 m, facing, line-of-sight raycast, like
+## the dog scan), input routing that owns all keys while the panel is
+## open, movement/jump/crouch frozen while it is open, prompts hidden
+## while it is open, and the panel closed on character switch.
+## E-priority rule (E is shared): painting open → E closes it; video
+## panel open → E closes it; else the dog wins E within 2.2 m with
+## line of sight; else a wall frame in front opens the painting view;
+## else a TV in front opens the video panel; else E opens/closes doors
+## exactly as before. K take/put-back, emotes (G/X/R/I), map (M),
+## camera toggle (V), dog petting, painting view and doors are
+## untouched.
+## Videos: Godot 4 plays Ogg Theora (.ogv) only. To put a video on a
+## TV, convert it (`ffmpeg -i in.mp4 -c:v libtheora -c:a libvorbis
+## out.ogv`), drop the .ogv in `res://videos/`, and set that TV's
+## `video` path in gallery_builder.gd's install_tvs() specs.
+## Verified Godot 4.7 headless: new test_tv.gd — ALL PASS (81/81
+## checks, choice=female; zero script errors): TVs exist in the
+## entrance + gallery wings facing into the room; each TV is playing
+## (slideshow advancing); watch prompt near a TV and not far from one;
+## E opens the panel, Pause pauses, Play resumes, Restart restarts,
+## Volume changes the value, ESC closes; E priority holds (TV vs door,
+## and painting view still works); K take-frame still works. v4
+## regression re-run (female) — ALL PASS (55/55), zero script errors.
+## Known limit: the screens have not been seen by eye (headless
+## cannot render) — the slideshow framing and panel layout need Pro's
+## playtest.
+
+## What v5.2 adds: the TV Room (Pro, 2026-11-28 ~00:02 IST)
+##
+## A dedicated screening room, "TV Room", off the east side of the
+## Arrival Gallery in wing 0 only. gallery_plan.gd adds it last in
+## populate() (it takes the next free id — 7 without annexes, 10 with
+## them — recorded in plan.tv_room_id; never hardcode the id, the
+## annex block uses rooms[7] by index and portals is reassigned
+## earlier, so a room added before the annex would be renamed and
+## lose its entrance arch). It claims the free cells east of the
+## Arrival Gallery (world x 6..15, z 0..6, 9x6 m, height 4.5 m;
+## falls back to 6x6 m, then to no room if the cells are ever taken),
+## with a 2.8 m walk-in arch in the shared wall with the Arrival
+## Gallery at (6, 0, 3) — walk in from the entrance wing, no door.
+## The teleport map lists it as a room button ("TV Room") and
+## teleports the player to its centre.
+## gallery_builder.gd install_tv_room() furnishes it: a large main
+## screen on the east wall (same TV code at 1.5x scale, 2.4x1.35 m)
+## plus three wall TVs (North 1, North 2, South), all facing into the
+## room; two benches facing the main screen; one dim warm spot light.
+## Every TV Room TV runs the same museum_tv slideshow (wing photos)
+## until a video is configured for it, and the same video panel
+## (E → Play/Pause, Restart, volume, ESC closes). Verified in
+## test_tv.gd phase 9 (81/81 total): plan has a "TV Room", 4 TVs
+## playing, main screen scale 1.5, map lists the button, teleport
+## lands the player inside the room (x 6..15, z 0..6).
+
+## What v5.2 adds: the Japanese theme, whole museum (Pro, 2026-11-28
+## ~00:04 IST)
+##
+## New `scripts/museum/japanese_theme.gd` (one node per wing, single
+## enable point `const ENABLED := true`; static apply(wing, plan,
+## builder) called from gallery_builder.build() after geometry.build).
+## Wing solid geometry is merged into per-material SurfaceTool meshes,
+## so a true material swap of built floors/walls is impossible — the
+## theme is overlays and mounted pieces, using the builder's existing
+## oak material for wood. Entrance torii (vermilion pillars, dark
+## caps/beams) at (0, 0, 8) on the Arrival Gallery walkway, just north
+## of the spawn. Shoji panels (warm paper + oak lattice) — one per
+## public room on the longest wall stretch free of frames/windows/
+## archways. Warm wood floor overlays in every room (cut around each
+## skylight so the daylight pool stays; TV Room skipped — fully
+## tatami). Tatami mats (straw-green with dark borders) covering the
+## TV Room floor plus one mat at the entrance (0, 0, 3). Paper lanterns
+## (emissive paper + warm OmniLight3D each) along the entrance walkway
+## and in the TV Room. Cherry blossom trees at the entrance
+## (-4.5, 0, 2) and (4.5, 0, 2) and in the garden corner
+## (-21.5, 0, 38.5). Bamboo planters along gallery walls. Koi pond +
+## zen garden in the Garden Lounge SW corner: pond at (-21.2, 0, 40.3)
+## with a stone rim, transparent water and 3 koi swimming slow circles
+## (animated in _process); raked sand with 3 rocks at (-18, 0, 40.3).
+## To reach it: walk through the Sculpture Hall into the Garden
+## Lounge and look at its south-west corner. museum_manager.gd tints
+## the Sun warm (Color "ffe3c0") when the theme is enabled. Nothing
+## has collision and nothing blocks the player, the dog, doors or TVs.
+## Verified Godot 4.7 headless: new test_japanese_theme.gd — ALL PASS
+## (31/31 checks, choice=female; zero script errors): torii at the
+## entrance in the Arrival Gallery; shoji 6 in wing 0 / 5 in wing 1;
+## wood floors 23 / 22; lanterns 4 with emission on; tatami covers
+## the TV Room; blossom 3, bamboo 3; one pond, 3 koi, all 3 moved in
+## 3 s; sun tinted warm (1.0, 0.89, 0.75).
+
+## What v5.2 adds: butterflies (Pro, 2026-11-28 ~00:05 IST)
+##
+## New `scripts/animals/butterflies.gd` (one flock node per wing,
+## single enable point `const ENABLED := true`; static install(wing,
+## plan) called from gallery_builder.build() after the theme). One
+## butterfly per public room [0, 1, 2, 3] plus the TV Room (5 in wing
+## 0, 4 in other wings) plus 2 extras — one near the entrance blossom
+## (-4.5, 1.8, 2) and one near the garden corner (-20, 1.5, 40).
+## Each is 3 meshes: a small dark body and two thin coloured wings on
+## pivots that flap (pivot rotation.z ±sin(time x ~22–28 rad/s));
+## colours cycle orange, blue, white, pink. Flight is a slow circle
+## (0.25–0.4 rad/s, radius 1.2–2.2 m) plus a sine bob ±0.25 m, y
+## clamped to [1.0, room height − 0.8], wandering inside the room's
+## real largest rect so they never cross a wall in any variant. No
+## collision, never despawn while their wing is loaded (they are wing
+## children — the museum's chunk unload still applies when the player
+## leaves the wing entirely), never block the player. Verified in
+## test_japanese_theme.gd (31/31): 7 butterflies in wing 0, 6 in wing
+## 1, in rooms 0/1/2/3 + TV Room, 4 colours, 6 of 7 moved in 3 s,
+## wing pivots swept 1.80 rad.
+
 ## What v5.1 changes over v5 (Pro, 2026-11-27 23:34 IST: Japanese Virtual
 ## Museum plan, section 6 — interactive painting viewing)
 ##
@@ -293,3 +441,80 @@ VR still hides the player avatar (the entrance companion stays visible).
    programmatically (parent changes to the hand, prompt text, put-back),
    not by a real hand on the keyboard; the exact "standing still" feel
    and the S-tap-then-walk-back behaviour need Pro's playtest.
+
+## What v5.3 changes over v5.2 (Pro, 2026-11-28 00:24 IST: use the free rigged models instead)
+
+**GLB characters — real rigged humans replace the built characters.**
+`assets/models/characters/male.glb` (5.0 MB) and `female.glb` (4.9 MB)
+are CharacterCreator CC0-1.0 exports: 53-bone skeletons, 12 clips
+(idle, idle_breathe, idle_fidget, idle_look, walk, walk_back, run,
+strafe_left, strafe_right, jump, land, fall). Male wears jacket +
+tshirt + jeans + shoes (tan/blue); female wears dress + shoes (dark
+red). Both are scaled by the loader to 1.78 / 1.68 m — the same heights
+as the reshaped built characters. Delete the two `.glb` files (and
+their `.glb.import` files — see the caveat below) and the built
+characters come back.
+
+**Why the GLBs are baked, not the raw files.** The raw CharacterCreator
+`output/base_body.glb` / `base_body_anim.glb` do NOT import into Godot
+4.7: they declare `extensionsRequired ["KHR_mesh_quantization"]` and
+Godot rejects them. The shipped files were produced by a two-step
+pure-Python bake (dequantize to float32, then bake the gender morph +
+joint offsets + hair/garments into one file per gender, morph targets
+dropped). Full method in `docs/GLB_CHARACTERS.md`. The raw files were
+never used; RenderPeople files were never downloaded or used; Mixamo
+was not used (Adobe forbids redistributing raw files).
+
+**How they are driven.** New `scripts/player/glb_character.gd`
+(RefCounted, mirrors `emotes.gd`'s API): owns the AnimationPlayer
+clips (idle/walk/run/jump/land, speed-scaled to ground speed — walk
+1.3032 m/s, run 2.9141 m/s, clips are in place with no root motion) and
+the bone-pose emotes (wave/sit/photo/inspect as global-space delta
+rotations, children compensating for parents). `player.gd` routes
+G/X/R/I to the GLB driver when the avatar is a GLB (Skeleton3D +
+AnimationPlayer present) and steps it instead of the pivot emotes;
+K take/put-back, the map, buttons, doors, dog (E), painting view (E)
+and the video panel work the same for both character kinds.
+`character_models.gd` gains `_setup_glb_avatar` (PI facing flip for CC
+rigs, LOOP_LINEAR on the looping clips, starts "idle", adds a plain
+Node3D HandAnchor positioned every physics frame from the hand bone)
+and `_vertex_aabb` (measures height from vertex data — `mesh.get_aabb()`
+returns 2.37 m for a 1.66 m morph body). First-person hides the GLB
+head (bone scaled to 0.001) and the face parts (eyes/brows/lashes/
+teeth/tongue). **This zip's `character_models.gd` is the merged file:
+the v6 PUBG-like proportions (head 1/7.5, legs 50%, shoulders 0.45 /
+0.39 m) PLUS the GLB support, and `walk_cycle.gd` is the v6 stride
+0.82 m version — so this zip supersedes the separate
+`mou-character-proportions.zip` (reshape) and `mou-glb-characters.zip`
+(GLB) and the `mou-video-tvs.zip` (TV). Apply this one zip only, not
+the three separately.**
+
+**Merge note (parent).** The TV build and the GLB build both edited
+`player.gd`. The GLB agent's `player.gd` already contained the TV
+wiring (its work copy synced after the TV agent wrote it), so the two
+sets of edits are both present in this zip's `player.gd` — verified by
+diff, not by hand-editing. `character_models.gd` was merged with
+`diff3` (reshape + GLB against the v5 base): clean, zero conflicts.
+
+**Verified Godot 4.7 headless, in the merged copy:** `test_glb.gd`
+ALL PASS 73/73 per choice (loader, heights 1.680/1.780 m, skin binds
+583/636 with 0 mismatched, walk stride 1.27 m vs clip 1.30 m with no
+foot slide, wave/sit/photo/inspect, K take/put-back, FPP head collapse,
+companion is the other GLB and idles); `test_tv.gd` ALL PASS 81/81;
+`test_japanese_theme.gd` ALL PASS 31/31; `test_v4.gd` ALL PASS 55/55
+in fallback mode (GLBs + `.import` files removed, built characters,
+stride 0.82). `--check-only` clean on all touched scripts. **One
+real finding from the merge testing:** removing only the `.glb` files
+does NOT restore the built characters — the leftover `.glb.import`
+files still make the loader treat the GLBs as present, and the v4
+walk test then fails (pivots null). To go back to the built
+characters, delete the `.glb` files AND their `.glb.import` files.
+The generated texture files in `assets/models/characters/` are
+created by the editor import and are not in this zip; do not hand-add
+them.
+
+**Known limits (Pro must test on his laptop).** How the GLB models
+actually look (face, jacket + tshirt layering / garment clipping,
+hair) and the third-person feel with real input were verified by
+numbers only, never seen. Sitting is a visual pose only (collision
+capsule does not shrink), same as the built characters.

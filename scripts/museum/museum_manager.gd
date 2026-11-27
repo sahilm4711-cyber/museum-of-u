@@ -3,6 +3,7 @@ class_name MuseumManager
 ## Endless repeating wings with bounded residency and a rebased physical origin.
 const Library = preload("res://scripts/museum/photo_library.gd")
 const Builder = preload("res://scripts/museum/gallery_builder.gd")
+const JapaneseTheme = preload("res://scripts/museum/japanese_theme.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
 const WalkCycle = preload("res://scripts/player/walk_cycle.gd")
 const ShibaInu = preload("res://scripts/animals/shiba_inu.gd")
@@ -219,6 +220,10 @@ func _load_chunk(coord: Vector2i) -> void:
 	var started:=Time.get_ticks_usec()
 	var builder:=Builder.new()
 	var sun: DirectionalLight3D = get_parent().get_node("Sun")
+	# Warmer ambient light across the museum while the Japanese theme
+	# is on (a mild golden tint on the sun; idempotent, runs per chunk).
+	if JapaneseTheme.ENABLED:
+		sun.light_color = Color("ffe3c0")
 	var wing: Node3D=builder.build(coord.y,world_seed,sun.basis.z)
 	wing.position.z=(coord.y-origin_wing)*Builder.STRIDE+(Builder.STRIDE if coord.y%2==1 else 0.0)
 	add_child(wing)

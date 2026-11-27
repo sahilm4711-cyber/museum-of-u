@@ -90,6 +90,76 @@ Momo is close by, E pets her; if you are facing a wall frame, E opens
 the painting view; otherwise E opens or closes a door, exactly as
 before.
 
+## 0d. NEW in v5.2 — video TVs: press E near a TV
+
+Three televisions hang on the museum walls — one in the reception
+(Arrival Gallery), one in the main gallery (Sculpture Hall) and one
+in the Garden Lounge. Each is a real 3D screen (1.6 m × 0.9 m, dark
+frame) mounted at eye height, facing into the room.
+
+Walk up to a TV and the game shows **"E Watch video"** — below the
+dog prompt, so all five prompts stack door / view / take / dog / TV
+without overlapping. Press **E** and a compact control panel opens:
+
+- **Play / Pause** — pauses or resumes what the TV is showing
+- **Restart** — starts the video from the beginning, or the slideshow
+  from the first photo
+- **Volume slider** — the video's sound, 0–100%
+- **Close** — or press **ESC** (or **E** again)
+
+While the panel is open you stand still — you cannot walk away by
+accident — and the mouse is free to click the buttons. Closing the
+panel does not stop the TV: it keeps playing behind you.
+
+**What does a TV play?** Each TV has its own configured video
+(`videos/` in the game files). The museum ships with **no video
+files**, so out of the box every TV plays a slow slideshow of the
+photos hanging in its own wing — a new photo every 5 seconds with a
+small title card naming it. That is the fallback, and it is
+deliberate: the screen is never black. To put your own video on a
+TV, convert it to Ogg Theora (`.ogv` — the only video format Godot
+plays; `.mp4` does not work) and drop it in `res://videos/`, then
+point that TV's config at it:
+
+`ffmpeg -i my-video.mp4 -c:v libtheora -c:a libvorbis my-video.ogv`
+
+**Which E wins?** E is shared with the dog, the paintings and the
+doors, so the game picks in this order: if a painting is already
+open, E closes it; if a video panel is open, E closes that; if Momo
+is close by, E pets her; if you are facing a wall frame, E opens the
+painting view; if you are facing a TV, E opens the video panel;
+otherwise E opens or closes a door, exactly as before.
+
+**The TV Room:** a dedicated screening room off the east side of
+the Arrival Gallery — walk through the wide arch in the wall just
+east of the entrance (or press **M** and tap **TV Room** on the map).
+Inside: a large main screen on the east wall (2.4 m × 1.35 m) plus
+three more TVs (North 1, North 2, South), two benches facing the
+main screen, and dimmer, warmer light than the galleries. Every TV
+in the room works the same way — walk up, press **E**, Play/Pause,
+Restart, Volume, ESC to close.
+
+**The Japanese theme:** the whole museum is dressed Japanese. A
+red **torii gate** stands on the entrance walkway just north of
+where you spawn. Walls carry warm **shoji** paper panels with wood
+lattice, floors are warm wood, and the TV Room floor (plus a mat at
+the entrance) is **tatami**. **Paper lanterns** glow warm along the
+entrance walkway and in the TV Room, and the sun itself is tinted
+warm to match. **Cherry blossom** trees stand at the entrance and in
+the garden corner; **bamboo** planters line the gallery walls. The
+**koi pond + zen garden** is in the Garden Lounge's south-west
+corner — walk through the Sculpture Hall into the Garden Lounge and
+look at the far corner: a stone-rimmed pond with three koi swimming
+slow circles, and raked sand with three rocks beside it.
+
+**Butterflies:** live butterflies fly in every room — one per
+public room plus the TV Room (5 in the entrance wing, 4 in other
+wings), plus extras near the entrance blossom and the garden corner.
+They are orange, blue, white and pink, drifting in slow circles with
+a soft up-and-down bob and wings that visibly flap. They never land,
+never block you, and never leave their room — just look up a little
+while you walk.
+
 ## 0. NEW in v4 — real walking, step by step + take a frame in hand
 
 **Real walk cycle:** the character no longer glides with stiff legs.
@@ -126,8 +196,9 @@ at the top right of the screen: **MAP** and **CHARACTER**.
 - **MAP** — opens the same teleport map as the **M** key. The map lists
   **every room in the wing** as a labelled button — Arrival Gallery,
   Sculpture Hall, Garden Lounge, Cross Gallery, Back Hall, Storage,
-  Preparation, the annex Collection Gallery (Northlight Studio / Print
-  Cabinet / Park Loggia), Plant Room and Pipe Passage — **any room, tap
+  Preparation, the **TV Room** (entrance wing only), the annex
+  Collection Gallery (Northlight Studio / Print Cabinet / Park
+  Loggia), Plant Room and Pipe Passage — **any room, tap
   it and you appear in the middle of its floor**. Your current room is
   gold, a **YOU** marker shows where you stand, and **< Previous wing** /
   **Next wing >** browse other wings.

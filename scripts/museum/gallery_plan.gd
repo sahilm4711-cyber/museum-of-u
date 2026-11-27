@@ -2,7 +2,7 @@ extends RefCounted
 ## Six turning plans with three collection galleries on the retained three-meter grid.
 const GRID := 3.0
 const STRIDE := 42.0
-const NAMES := ["Arrival Gallery", "Sculpture Hall", "Garden Lounge", "Cross Gallery", "Back Hall", "Storage", "Preparation", "Collection Gallery", "Plant Room", "Pipe Passage"]
+const NAMES := ["Arrival Gallery", "Sculpture Hall", "Garden Lounge", "Cross Gallery", "Back Hall", "Storage", "Preparation", "Collection Gallery", "Plant Room", "Pipe Passage", "TV Room"]
 const ANNEX_NAMES := ["Northlight Studio", "Print Cabinet", "Park Loggia"]
 const Garden = preload("res://scripts/museum/outdoor_plan.gd")
 var rooms: Array[Dictionary] = []
@@ -13,6 +13,7 @@ var portals: Array[Dictionary] = []
 var windows: Array[Dictionary] = []
 var variant := 0
 var annex := -1
+var tv_room_id := -1
 var service_anchor := 0.0
 var service_doors: Array[Dictionary] = []
 var garden_gate := Vector3.ZERO
@@ -109,6 +110,34 @@ func populate(index: int, seed_value: int, expanded: bool) -> void:
 			{"at":Vector3(service_anchor+21,0,28.5),"key":"pipe","paint":"oxide","reverse_swing":true},
 			{"at":Vector3(service_anchor+12,0,34.5),"key":"return","paint":"slate"},
 			{"at":Vector3(service_anchor+1.5,0,24),"axis":2,"key":"exhibition","paint":"sage"}])
+	# The TV Room: a dedicated screening room off the Arrival Gallery,
+	# wing 0 (the entrance wing) only — other wings repeat the standard
+	# plan. It claims the free cells east of the Arrival Gallery
+	# (world x 6..15, z 0..6); those cells are free in wing 0's
+	# variant-0 plan and its annex, but the check below means a
+	# different seed can never trip the overlap assert — it falls back
+	# to a narrower room, then to no room at all. The portal cuts a
+	# walk-in arch in the shared wall with the Arrival Gallery.
+	# NOTE: this block runs LAST in populate() on purpose. rooms is
+	# indexed by position, not by id, and the annex block above uses
+	# rooms[7] by index while portals is reassigned earlier in this
+	# function — so the TV Room must take the next free id here
+	# (7 without annexes, 10 with them) and record it in tv_room_id.
+	# Never hardcode its id elsewhere; find it by name or tv_room_id.
+	if index == 0:
+		for strips in [[[2,5,0,2]], [[2,4,0,2]]]:
+			var free := true
+			for strip in strips:
+				for x in range(strip[0], strip[1]):
+					for z in range(strip[2], strip[3]):
+						if cells.has(Vector2i(x, z)):
+							free = false
+			if free:
+				tv_room_id = rooms.size()
+				add_room(tv_room_id, strips, 4.5, Rect2())
+				rooms[rooms.size() - 1].name = "TV Room"
+				portals.append({"at": Vector3(6, 0, 3), "turn": true})
+				break
 
 func create(index: int, seed_value: int, expanded: bool) -> RefCounted:
 	populate(index,seed_value,expanded)

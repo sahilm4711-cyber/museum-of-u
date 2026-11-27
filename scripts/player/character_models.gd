@@ -10,8 +10,12 @@ extends RefCounted
 ## Two sources, in order:
 ##   1. A real exported model, if one is present in the project at
 ##      res://assets/models/characters/<gender>.glb (or .gltf / .obj).
-##      Drop a makehuman-js export there before exporting the game and it is
-##      used instead of the built-in model. See docs/CHARACTER_AND_MAP.md.
+##      The CharacterCreator CC0 rigs (male.glb / female.glb) live there:
+##      53-bone skeletons with idle/walk/run clips, so the GLB driver
+##      (scripts/player/glb_character.gd) animates them. Drop a model
+##      there before exporting the game and it is used instead of the
+##      built-in model. See docs/CHARACTER_AND_MAP.md and
+##      docs/GLB_CHARACTERS.md.
 ##   2. Otherwise a built-in detailed character assembled from primitives
 ##      (no binary assets needed, so this works in every build).
 ## Legs and arms hang from pivot nodes at the hip / shoulder, so the
@@ -56,16 +60,22 @@ static func build_avatar(gender: String) -> Node3D:
 
 ## Hide the parts that would sit inside the first-person camera (head and
 ## hair) while keeping the body visible when the player looks down.
+## GLB characters also hide their separate face parts (eyes, brows,
+## lashes, teeth, tongue); the Body mesh's head is collapsed by the GLB
+## driver, which reads the "fpp_head_hidden" meta set here.
 static func hide_first_person_parts(avatar: Node3D) -> void:
 	for node in avatar.find_children("*", "MeshInstance3D", true, false):
 		var lowered := node.name.to_lower()
-		if "head" in lowered or "hair" in lowered:
+		if "head" in lowered or "hair" in lowered or "eye" in lowered or "brow" in lowered or "lash" in lowered or "teeth" in lowered or "tongue" in lowered:
 			node.visible = false
+	avatar.set_meta("fpp_head_hidden", true)
 
 ## Show every part again (third-person view: the whole character is visible).
 static func show_all_parts(avatar: Node3D) -> void:
 	for node in avatar.find_children("*", "MeshInstance3D", true, false):
 		node.visible = true
+	if avatar.has_meta("fpp_head_hidden"):
+		avatar.remove_meta("fpp_head_hidden")
 
 ## Turn shadow casting on or off for every mesh of an avatar. Off in
 ## third-person, so the head — which sits where the flashlight is — cannot
@@ -93,8 +103,55 @@ static func _load_exported(gender: String) -> Node3D:
 			wrapper.add_child(inner)
 			inner.add_child(model)
 			_normalize_imported(inner, model, MALE_HEIGHT if gender == "male" else FEMALE_HEIGHT)
+			_setup_glb_avatar(wrapper, inner, model)
 			return wrapper
 	return null
+
+## GLB-only setup, run once when an imported model is loaded. Built
+## characters never reach this (they have no Skeleton3D).
+##   - CharacterCreator / MakeHuman rigs face +Z; the game expects -Z
+##     forward, so the model is turned around (detected by a "pelvis"
+##     bone — the CC rig signature).
+##   - The looping clips are set to LOOP_LINEAR (the GLB stores them as
+##     LOOP_NONE) and "idle" starts, so the character-select preview and
+##     the companion are alive from the first frame.
+##   - A plain Node3D "HandAnchor" is added to the avatar; the GLB
+##     driver positions it every physics frame from the hand bone's
+##     global position and the skeleton's global basis, so a taken
+##     frame hangs straight below the hand and, with the usual
+##     (0, PI, 0) frame rotation, faces the player — the same placement
+##     the built characters use. (A BoneAttachment3D was tried first and
+##     rejected: its own transform is ignored in this Godot build, so
+##     the frame ended up above and behind the hand.)
+static func _setup_glb_avatar(wrapper: Node3D, inner: Node3D, model: Node3D) -> void:
+	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
+		return
+	var player := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if skeleton.find_bone("pelvis") >= 0 and skeleton.find_bone("Root") >= 0:
+		inner.rotation.y = PI
+	if player != null:
+		for clip_name in ["idle", "idle_breathe", "idle_fidget", "idle_look", "walk", "walk_back", "run", "strafe_left", "strafe_right"]:
+			var anim := player.get_animation(clip_name)
+			if anim != null:
+				anim.loop_mode = Animation.LOOP_LINEAR
+		if player.has_animation("idle"):
+			player.play("idle")
+	# A HandAnchor (plain Node3D) where a taken photo frame is held.
+	# It is NOT a BoneAttachment3D: in this Godot build the attachment's
+	# own transform is ignored — its global basis is always the hand
+	# bone's current pose, so a frame placed at (0, -0.22, 0) ends up
+	# above and behind the hand instead of below it (verified by probe).
+	# The GLB driver (glb_character.gd) positions this anchor every
+	# physics frame from the hand bone's global position and the
+	# skeleton's global basis, so the frame hangs straight below the
+	# hand and faces the player — the same placement the built
+	# characters use. The driver only runs for the player's avatar;
+	# the companion and the preview never hold a frame, so their
+	# anchors staying at the avatar origin is fine.
+	var anchor := Node3D.new()
+	anchor.name = "HandAnchor"
+	wrapper.add_child(anchor)
 
 ## Scale an imported model to the right height and put its feet on y = 0,
 ## centred on the player, whatever origin/scale the export used.
@@ -114,9 +171,9 @@ static func _aabb_walk(node: Node3D, parent_xform: Transform3D) -> AABB:
 	var have := false
 	var local_xform := parent_xform * node.transform
 	if node is MeshInstance3D:
-		var mesh := (node as MeshInstance3D).mesh
-		if mesh != null:
-			result = local_xform * mesh.get_aabb()
+		var box := _vertex_aabb(node as MeshInstance3D)
+		if box.size.length_squared() > 0.0:
+			result = local_xform * box
 			have = true
 	for child in node.get_children():
 		if child is Node3D:
@@ -124,6 +181,30 @@ static func _aabb_walk(node: Node3D, parent_xform: Transform3D) -> AABB:
 			if child_box.size.length_squared() > 0.0:
 				result = child_box if not have else result.merge(child_box)
 				have = true
+	return result
+
+## The true vertex AABB of a mesh, in the mesh's local space.
+## mesh.get_aabb() is NOT used: for a mesh with blend shapes (morph
+## targets) it includes the blend-shape extremes, so a 1.66 m body
+## measured 2.37 m tall and would have been scaled far too small.
+## Reading the vertex arrays gives the baked shape's real extent.
+static func _vertex_aabb(instance: MeshInstance3D) -> AABB:
+	var mesh := instance.mesh
+	if mesh == null:
+		return AABB()
+	var result := AABB()
+	var have := false
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		if arrays == null or arrays.size() <= Mesh.ARRAY_VERTEX:
+			continue
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for v in verts:
+			if not have:
+				result = AABB(v, Vector3.ZERO)
+				have = true
+			else:
+				result = result.expand(v)
 	return result
 
 # ---------------------------------------------------------------- primitives

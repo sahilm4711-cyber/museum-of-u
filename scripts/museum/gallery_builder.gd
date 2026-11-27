@@ -3,7 +3,12 @@ const Assets = preload("res://scripts/museum/asset_library.gd")
 const Geometry = preload("res://scripts/museum/museum_geometry.gd")
 const Door = preload("res://scripts/museum/service_door.gd")
 const Plan = preload("res://scripts/museum/gallery_plan.gd")
+const TV = preload("res://scripts/museum/museum_tv.gd")
+const JapaneseTheme = preload("res://scripts/museum/japanese_theme.gd")
+const Butterflies = preload("res://scripts/animals/butterflies.gd")
 const STRIDE := Plan.STRIDE
+const TV_WIDTH := 1.76
+const TV_CENTER_Y := 1.6
 const ORIGINAL_CAPACITY := 28
 const ANNEX_CAPACITY := 8
 const STORAGE_PHOTOS := [4, 23]
@@ -598,6 +603,141 @@ func perimeter_slots() -> void:
 			var selected: Dictionary=candidates.pop_at(best)
 			add_slot(selected.at,selected.normal,room_id,selected.width,selected.span); chosen.append(slots[-1])
 
+## The dedicated TV Room (plan room 10, wing 0 only): a large central
+## screen on the east wall, three wall TVs, and benches facing the
+## main screen. The room has no photo slots, so the TVs are placed at
+## fixed wall positions instead of searched for. Every TV uses the
+## same museum_tv.gd + video panel as the wall TVs — E opens the
+## panel, ESC closes it. The room is lit dimmer and warmer than the
+## galleries (one low warm spot; the Japanese theme adds lanterns).
+func install_tv_room() -> void:
+	var tv_room: Dictionary = {}
+	for room in plan.rooms:
+		if str(room.name) == "TV Room":
+			tv_room = room
+	if tv_room.is_empty():
+		return
+	var room_name: String = tv_room.name
+	# All positions derive from the room's real rect (the wide room is
+	# x 6..15, z 0..6; the narrow fallback is x 6..12), so a different
+	# seed can never push a screen through a wall.
+	var rect := Rect2()
+	for r: Rect2 in tv_room.rects:
+		if r.get_area() > rect.get_area():
+			rect = r
+	var cx := rect.get_center().x
+	var cz := rect.get_center().y
+	# Large central screen on the east wall, facing west into the room.
+	# Same TV code, scaled 1.5x: 2.4 m x 1.35 m of screen.
+	var main := TV.new()
+	main.setup("TV Room Main Screen", room_name, "", Vector3(rect.end.x - 0.12, 1.6, cz), -PI / 2)
+	main.scale = Vector3(1.5, 1.5, 1.5)
+	wing.add_child(main)
+	var wall_tvs := [
+		{"title": "TV Room North 1", "at": Vector3(cx - 2.0, 1.6, rect.position.y + 0.12), "yaw": 0.0},
+		{"title": "TV Room North 2", "at": Vector3(cx + 2.0, 1.6, rect.position.y + 0.12), "yaw": 0.0},
+		{"title": "TV Room South", "at": Vector3(cx, 1.6, rect.end.y - 0.12), "yaw": PI},
+	]
+	for spec in wall_tvs:
+		var tv := TV.new()
+		tv.setup(spec.title, room_name, "", spec.at, spec.yaw)
+		wing.add_child(tv)
+	# Benches facing the main screen, down the middle of the room.
+	bench(Vector3(cx + 1.0, 0, cz - 1.0), Vector3(rect.end.x, 1.6, cz), "main screen")
+	bench(Vector3(cx + 1.0, 0, cz + 1.0), Vector3(rect.end.x, 1.6, cz), "main screen")
+	# Dimmer, warmer light than the galleries.
+	spot(Vector3(cx, 4.1, cz), Vector3(cx + 2.0, 1, cz), false, 4.5, 50.0, 1.6, Color("ffb46b"))
+
+## Wall-mounted televisions, one per public wing room: reception
+## (Arrival Gallery), the main gallery (Sculpture Hall) and the Garden
+## Lounge. Each TV gets its own config (title / room / video path), so
+## two TVs can play two different videos. With no video file configured
+## — the repo ships none — every TV runs the photo slideshow of its
+## own wing instead of a black screen (see museum_tv.gd).
+## NOTE: the Cross Gallery (room 3) gets no wall TV on purpose — its
+## walls are lined with photo frames and its floor is crowded with
+## exhibits, so no wall stretch passes the free-wall + clear-view
+## checks; the Garden Lounge takes the third TV instead.
+func install_tvs() -> void:
+	var specs := [
+		{"room": 0, "title": "Reception TV", "video": ""},
+		{"room": 1, "title": "Sculpture Hall TV", "video": ""},
+		{"room": 2, "title": "Garden Lounge TV", "video": ""},
+	]
+	for spec in specs:
+		var spot := _find_tv_spot(spec.room)
+		if spot.is_empty():
+			push_warning("MuseumTV: no free wall in room %d, skipping %s" % [spec.room, spec.title])
+			continue
+		var tv := TV.new()
+		tv.setup(spec.title, plan.rooms[spec.room].name, spec.video, spot.at, spot.yaw)
+		wing.add_child(tv)
+
+## Find a free stretch of wall in a room for a TV: a boundary edge
+## with a long enough opening-free interval, clear of photo frames,
+## with standing room in front and a clear view (same checks the photo
+## slots use, plus a partition check). Prefers the spot nearest the
+## room's centre, so the TV sits mid-wall instead of in a corner.
+func _find_tv_spot(room_id: int) -> Dictionary:
+	var room_center := Vector3.ZERO
+	var rect_count := 0
+	for rect: Rect2 in plan.rooms[room_id].rects:
+		room_center += Vector3(rect.get_center().x, 0, rect.get_center().y)
+		rect_count += 1
+	if rect_count > 0:
+		room_center /= rect_count
+	var best := {}
+	var best_score := -INF
+	for edge in plan.boundaries:
+		if edge.room != room_id:
+			continue
+		var intervals: Array[Vector2] = [Vector2(edge.start + .1, edge.end - .1)]
+		for opening in edge_openings(edge, true):
+			intervals = cut_intervals(intervals, opening)
+		for span in intervals:
+			if span.y - span.x - 2 * PHOTO_MARGIN < TV_WIDTH + 0.4:
+				continue
+			var center := (span.x + span.y) * 0.5
+			var at := edge_point(edge, center, TV_CENTER_Y) + Vector3(edge.inward) * .12
+			if not _tv_clear_of_slots(edge, center):
+				continue
+			if not clear_photo_view(at, edge.inward, TV_WIDTH, room_id):
+				continue
+			if _blocked_by_partition(at, edge.inward):
+				continue
+			var score := -at.distance_squared_to(room_center)
+			if score > best_score:
+				best_score = score
+				best = {"at": at, "yaw": atan2(edge.inward.x, edge.inward.z)}
+	return best
+
+## No photo frame may hang where the TV goes: the TV's width plus a
+## frame's width plus a gap, measured along the same wall.
+func _tv_clear_of_slots(edge: Dictionary, center: float) -> bool:
+	for slot in slots:
+		var at: Vector3 = slot.at
+		var on_wall := absf(at.x - edge.value) < 0.3 if edge.axis == 0 else absf(at.z - edge.value) < 0.3
+		if not on_wall:
+			continue
+		var along: float = at.z if edge.axis == 0 else at.x
+		if absf(along - center) < (TV_WIDTH + float(slot.max_width)) * 0.5 + 0.3:
+			return false
+	return true
+
+## A partition standing between the viewer and the wall hides the TV,
+## so a spot behind one is rejected (partitions are not photo
+## obstacles, so clear_photo_view does not catch them).
+func _blocked_by_partition(at: Vector3, normal: Vector3) -> bool:
+	var partitions: Array = wing.get_meta("partitions", [])
+	var eye := at + normal * 2.0 + Vector3.UP * 1.6
+	for aabb in partitions:
+		var box: AABB = (aabb as AABB).grow(0.3)
+		if box.has_point(Vector3(eye.x, 1.0, eye.z)):
+			return true
+		if box.intersects_segment(eye, at):
+			return true
+	return false
+
 func accent_lights() -> void:
 	# Suspended tracks attach outside the skylight; every fixture has visible support.
 	for z in [8.5,33.0]:
@@ -621,10 +761,10 @@ func accent_lights() -> void:
 	for x in [-20,-10]: mesh_box(wing,Vector3(x,8.7,29),Vector3(.035,.6,.035),trim)
 	spot(Vector3(-15,8.15,29),Vector3(-15,0,30),true,8.4)
 
-func spot(at: Vector3, target: Vector3, shadows: bool, support_height: float, beam_angle := 41.0) -> void:
+func spot(at: Vector3, target: Vector3, shadows: bool, support_height: float, beam_angle := 41.0, energy := 3.4, color := Color("ffdfb5")) -> void:
 	var light:=SpotLight3D.new(); wing.add_child(light); light.position=at
 	light.rotation=Transform3D.IDENTITY.looking_at(target-at).basis.get_euler()
-	light.light_color=Color("ffdfb5"); light.light_energy=3.4
+	light.light_color=color; light.light_energy=energy
 	light.spot_range=12; light.spot_angle=beam_angle; light.spot_attenuation=.72
 	light.shadow_enabled=shadows and bool(GameSettings.value("lighting.shadows_enabled"))
 	light.shadow_bias=.05; light.shadow_normal_bias=.25; light.shadow_blur=1.5
@@ -660,10 +800,18 @@ func build(index: int, seed_value: int, sun_direction: Vector3) -> Node3D:
 		collection_gallery()
 		preload("res://scripts/museum/museum_facilities.gd").install(wing, plan.service_anchor)
 	perimeter_slots()
+	install_tvs()
+	install_tv_room()
 	accent_lights()
 	if plan.garden_gate != Vector3.ZERO:
 		preload("res://scripts/museum/outdoor_garden.gd").install(self, hash([seed_value, index, "woodland"]))
 	geometry.build(wing)
+	# Whole-museum Japanese theme (torii, shoji, wood floors, tatami,
+	# lanterns, blossom, bamboo, koi pond + zen garden) and the live
+	# butterflies — one hook each, both gated by their own ENABLED
+	# flag, both after the wing geometry is built.
+	JapaneseTheme.apply(wing, plan, self)
+	Butterflies.install(wing, plan)
 	wing.set_meta("geometry",geometry); wing.set_meta("plan",plan); wing.set_meta("photo_slots",slots)
 	wing.set_meta("layout_variant",plan.variant)
 	wing.set_meta("window_count",plan.windows.size())

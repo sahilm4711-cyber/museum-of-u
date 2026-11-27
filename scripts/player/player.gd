@@ -10,6 +10,7 @@ const CharacterData = preload("res://scripts/player/character_data.gd")
 const CharacterModels = preload("res://scripts/player/character_models.gd")
 const WalkCycle = preload("res://scripts/player/walk_cycle.gd")
 const Emotes = preload("res://scripts/player/emotes.gd")
+const GlbCharacter = preload("res://scripts/player/glb_character.gd")
 const PaintingView = preload("res://scripts/player/painting_view.gd")
 const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
 const HudButtons = preload("res://scripts/player/hud_buttons.gd")
@@ -83,6 +84,11 @@ var _walk_cycle := WalkCycle.new()
 # Procedural emotes (G wave, X sit, R photo pose, I inspect artwork).
 # New keys only — the K take-frame handler is untouched.
 var _emotes := Emotes.new()
+# GLB character driver (CharacterCreator rigs): owns the AnimationPlayer
+# clips and the bone-pose emotes for imported .glb avatars. It does
+# nothing for the built (pivot) characters — those keep _walk_cycle /
+# _emotes. Routed by GlbCharacter.is_glb_avatar(avatar) below.
+var _glb := GlbCharacter.new()
 # Take a photo frame in hand: press K once. See _on_take_key_pressed().
 const FRAME_REACH := 2.2
 const FRAME_SCAN_INTERVAL := 0.15
@@ -101,6 +107,16 @@ var _dog_scan_timer := 0.0
 # painting_view.gd — the camera tweens to the painting and back.
 var _painting_view := PaintingView.new()
 var view_prompt: Label
+# Video TVs: press E near a TV to open the control panel. See
+# video_panel.gd — the panel plays/pauses/restarts the TV and sets
+# its volume; movement freezes while it is open.
+const VideoPanel = preload("res://scripts/player/video_panel.gd")
+var _video_panel := VideoPanel.new()
+var tv_prompt: Label
+const TV_REACH := 2.6
+const TV_SCAN_INTERVAL := 0.15
+var _near_tv: Node3D = null
+var _tv_scan_timer := 0.0
 
 func _ready() -> void:
 	walk_speed = GameSettings.value("player.movement.walk_speed")
@@ -161,8 +177,8 @@ func _ready() -> void:
 	door_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(door_prompt)
 	door_prompt.hide()
-	# "E View painting" prompt, above the take prompt. The four prompts
-	# stack top to bottom (door, view, take, dog) with a 10 px gap, so
+	# "E View painting" prompt, above the take prompt. The five prompts
+	# stack top to bottom (door, view, take, dog, TV) with a 10 px gap, so
 	# they never overlap; the door prompt moved up to make room.
 	view_prompt = Label.new()
 	view_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -188,6 +204,15 @@ func _ready() -> void:
 	dog_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	door_layer.add_child(dog_prompt)
 	dog_prompt.hide()
+	# "E Watch video" prompt, below the dog prompt. Shown only when a
+	# TV is close by in front of the player with a clear line of sight.
+	tv_prompt = Label.new()
+	tv_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	tv_prompt.position = Vector2(-160, 178)
+	tv_prompt.size = Vector2(320, 32)
+	tv_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	door_layer.add_child(tv_prompt)
+	tv_prompt.hide()
 	if not GameSettings.replay_report.is_empty():
 		restore_bug_pose(GameSettings.replay_report.player)
 
@@ -269,13 +294,18 @@ func _on_controller_action(action: StringName) -> void:
 
 func interact(origin: Node3D = null) -> void:
 	# E-conflict rule (priority order): if a painting is already open,
-	# E closes it; otherwise the dog wins when she is close by; then a
-	# wall frame in front of the player opens the painting view; doors
-	# work everywhere else, exactly as before. The frame and door checks
-	# are proximity + facing, so E never views through a wall and never
-	# opens a door by accident while viewing a painting.
+	# E closes it; if a video panel is open, E closes that; otherwise
+	# the dog wins when she is close by; then a wall frame in front of
+	# the player opens the painting view; then a TV in front opens the
+	# video panel; doors work everywhere else, exactly as before. The
+	# frame and TV checks are proximity + facing + line of sight, so E
+	# never views or watches through a wall and never opens a door by
+	# accident while viewing a painting or watching a TV.
 	if _painting_view.viewing:
 		_painting_view.close_view()
+		return
+	if _video_panel.is_open():
+		_video_panel.close_panel()
 		return
 	_scan_dog()
 	if _near_dog != null and is_instance_valid(_near_dog):
@@ -285,15 +315,27 @@ func interact(origin: Node3D = null) -> void:
 	if _near_frame != null and is_instance_valid(_near_frame):
 		_open_painting_view(_near_frame)
 		return
+	_scan_near_tv()
+	if _near_tv != null and is_instance_valid(_near_tv):
+		_open_video_panel(_near_tv)
+		return
 	var source := camera if origin == null else origin
 	var door := InteriorDoor.target(source, self)
 	if door != null: door.interact()
+
+## Open the video control panel for a TV. Emotes are cancelled first,
+## like the painting view does, so the visitor stands still to watch.
+func _open_video_panel(tv: Node3D) -> void:
+	_emotes.cancel()
+	_glb.cancel()
+	_video_panel.open_panel(self, tv)
 
 ## Open the painting view on a wall frame. The frame carries its photo
 ## catalog entry as metadata (title / path / dimensions) — see
 ## museum_manager.gd; the panel shows only that real data.
 func _open_painting_view(frame: Node3D) -> void:
 	_emotes.cancel()
+	_glb.cancel()
 	var entry: Dictionary = frame.get_meta("photo_entry", {})
 	_painting_view.begin_view(self, frame, entry)
 
@@ -323,7 +365,7 @@ func _update_dog_prompt(delta: float) -> void:
 	dog_prompt.hide()
 	if vr != null or not _cursor_locked or not game_input.focused:
 		return
-	if _painting_view.viewing:
+	if _painting_view.viewing or _video_panel.is_open():
 		return
 	_dog_scan_timer -= delta
 	if _dog_scan_timer <= 0.0:
@@ -355,7 +397,9 @@ func toggle_teleport_map() -> void:
 ## lost with the old avatar.
 func switch_character(gender: String) -> void:
 	_painting_view.cancel_view()
+	_video_panel.close_panel()
 	_emotes.cancel()
+	_glb.cancel()
 	if _held_frame != null and is_instance_valid(_held_frame):
 		_put_back_frame()
 	if avatar != null and is_instance_valid(avatar):
@@ -403,7 +447,10 @@ func _request_inspect() -> void:
 	_scan_near_frame()
 	if _near_frame != null and is_instance_valid(_near_frame):
 		var to: Vector3 = _near_frame.global_position - global_position
-		_emotes.request_inspect(atan2(-to.x, -to.z))
+		if GlbCharacter.is_glb_avatar(avatar):
+			_glb.request_inspect(atan2(-to.x, -to.z))
+		else:
+			_emotes.request_inspect(atan2(-to.x, -to.z))
 
 func _hand_anchor() -> Node3D:
 	if avatar == null or not is_instance_valid(avatar):
@@ -479,7 +526,7 @@ func _update_take_prompt(delta: float) -> void:
 	take_prompt.hide()
 	if vr != null or not _cursor_locked or not game_input.focused:
 		return
-	if _painting_view.viewing:
+	if _painting_view.viewing or _video_panel.is_open():
 		return
 	_frame_scan_timer -= delta
 	if _frame_scan_timer <= 0.0:
@@ -503,11 +550,61 @@ func _update_view_prompt(_delta: float) -> void:
 	view_prompt.hide()
 	if vr != null or not _cursor_locked or not game_input.focused:
 		return
-	if _painting_view.viewing:
+	if _painting_view.viewing or _video_panel.is_open():
 		return
 	if _near_frame != null and is_instance_valid(_near_frame):
 		view_prompt.text = "E View painting"
 		view_prompt.show()
+
+## Nearest TV in front of the player, within reach, with a clear line
+## of sight. Scanned a few times a second, like the wall frames and
+## the dog — the raycast stops E from watching a TV through a wall.
+func _scan_near_tv() -> void:
+	_near_tv = null
+	if get_tree() == null or camera == null:
+		return
+	var forward := -camera.global_transform.basis.z
+	var best: Node3D = null
+	var best_dist := TV_REACH
+	for tv in get_tree().get_nodes_in_group("museum_tvs"):
+		var node := tv as Node3D
+		if node == null:
+			continue
+		var to: Vector3 = node.global_position - global_position
+		var dist := to.length()
+		if dist > TV_REACH:
+			continue
+		if to.normalized().dot(forward) < 0.35:
+			continue
+		if dist < best_dist:
+			best = node
+			best_dist = dist
+	if best == null:
+		return
+	var from := camera.global_position
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(from, best.global_position, 1, [get_rid()]))
+	if not hit.is_empty() and (hit.position as Vector3).distance_to(from) < best_dist - 0.3:
+		return
+	_near_tv = best
+
+## "E Watch video" prompt, below the dog prompt. It appears only when
+## a TV is the nearest thing in front of the player.
+func _update_tv_prompt(delta: float) -> void:
+	if tv_prompt == null:
+		return
+	tv_prompt.hide()
+	if vr != null or not _cursor_locked or not game_input.focused:
+		return
+	if _painting_view.viewing or _video_panel.is_open():
+		return
+	_tv_scan_timer -= delta
+	if _tv_scan_timer <= 0.0:
+		_tv_scan_timer = TV_SCAN_INTERVAL
+		_scan_near_tv()
+	if _near_tv != null and is_instance_valid(_near_tv):
+		tv_prompt.text = "E Watch video"
+		tv_prompt.show()
 
 ## Switch between third-person (PUBG-style, default) and first-person.
 ## In third-person the whole character is visible; in first-person the
@@ -575,6 +672,20 @@ func _input(event: InputEvent) -> void:
 				_painting_view.zoom(0.25)
 				return
 		return
+	# Video panel owns input while it is open: ESC or E closes it, and
+	# the mouse clicks its buttons (those clicks are NOT marked handled,
+	# so the panel's buttons still receive them). Everything else (K, M,
+	# V, emotes, doors, mouse look) is blocked until it closes.
+	if _video_panel.is_open():
+		if event is InputEventKey and not event.echo and event.is_action_pressed("ui_cancel"):
+			_video_panel.close_panel()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+			_video_panel.close_panel()
+			get_viewport().set_input_as_handled()
+			return
+		return
 	# Click window to capture cursor if it lost focus or was unlocked
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT and not _cursor_locked:
@@ -627,13 +738,22 @@ func _input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_G:
 				if _is_standing_still():
-					_emotes.request_wave()
+					if GlbCharacter.is_glb_avatar(avatar):
+						_glb.request_wave()
+					else:
+						_emotes.request_wave()
 			KEY_X:
-				_emotes.toggle_sit()
+				if GlbCharacter.is_glb_avatar(avatar):
+					_glb.toggle_sit()
+				else:
+					_emotes.toggle_sit()
 				get_viewport().set_input_as_handled()
 			KEY_R:
 				if _is_standing_still():
-					_emotes.request_photo()
+					if GlbCharacter.is_glb_avatar(avatar):
+						_glb.request_photo()
+					else:
+						_emotes.request_photo()
 			KEY_I:
 				if _is_standing_still():
 					_request_inspect()
@@ -648,7 +768,7 @@ func _physics_process(delta: float) -> void:
 		door_prompt.hide()
 		# When Momo is close, her "E Pet dog" prompt wins and the door
 		# prompt stays hidden (see interact(): the dog wins E too).
-		if vr == null and _cursor_locked and game_input.focused and $UI/HintLabel.is_visible_in_tree() and _near_dog == null and not _painting_view.viewing:
+		if vr == null and _cursor_locked and game_input.focused and $UI/HintLabel.is_visible_in_tree() and _near_dog == null and not _painting_view.viewing and not _video_panel.is_open():
 			var key := "Triangle / Y" if game_input.using_controller() else "E"
 			var door := InteriorDoor.target(camera,self)
 			if door != null:
@@ -660,21 +780,21 @@ func _physics_process(delta: float) -> void:
 	if vr != null:
 		vr.tick(delta)
 		return
-	if _cursor_locked and not _painting_view.viewing:
+	if _cursor_locked and not _painting_view.viewing and not _video_panel.is_open():
 		_apply_look(game_input.look() * game_input.LOOK_RADIANS_PER_SECOND * delta)
 	var jump_requested := _controller_jump if game_input.using_controller() else Input.is_action_just_pressed("jump")
 	_controller_jump = false
 	# While a painting is open the visitor stands still: no walking,
 	# jumping or crouching. Gravity still applies so the player stays
-	# on the floor.
-	if _painting_view.viewing:
+	# on the floor. The video panel freezes the same way.
+	if _painting_view.viewing or _video_panel.is_open():
 		jump_requested = false
 	# Add gravity
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 		
 	# Crouch handling
-	var wants_crouch := game_input.held("crouch") and not _painting_view.viewing
+	var wants_crouch := game_input.held("crouch") and not _painting_view.viewing and not _video_panel.is_open()
 	_is_crouching = wants_crouch or (collision_shape.shape.height < STAND_HEIGHT - 0.01 and not can_stand())
 	var target_cam_y = CROUCH_CAM_Y if _is_crouching else STAND_CAM_Y
 	neck.position.y = lerp(neck.position.y, target_cam_y, minf(delta * 10.0, 1.0))
@@ -710,8 +830,9 @@ func _physics_process(delta: float) -> void:
 	elif wants_sprint:
 		current_speed = sprint_speed
 
-	# Movement Input (ignored while a painting is open).
-	var input_dir = Vector2.ZERO if _painting_view.viewing else game_input.movement()
+	# Movement Input (ignored while a painting is open or a video panel
+	# is open).
+	var input_dir = Vector2.ZERO if (_painting_view.viewing or _video_panel.is_open()) else game_input.movement()
 	var direction = neck.transform.basis * Vector3(input_dir.x, 0, input_dir.y)
 	
 	if direction != Vector3.ZERO:
@@ -739,15 +860,26 @@ func _physics_process(delta: float) -> void:
 	# Emotes run after the walk cycle and blend poses over it; movement
 	# hands the limbs back to the walk cycle. After an inspect ends, the
 	# facing yaw is synced so the character does not snap back.
-	_emotes.step(avatar, delta, walking, _is_crouching)
-	if _emotes.inspect_finished():
-		_facing_yaw = avatar.rotation.y
+	# GLB avatars have no pivots: their clips and bone-pose emotes are
+	# driven by _glb instead (the walk cycle and pivot emotes no-op for
+	# them, so they are skipped here).
+	if GlbCharacter.is_glb_avatar(avatar):
+		_glb.step(avatar, delta, planar_speed, walking, _is_crouching, wants_sprint, is_on_floor())
+		if _glb.inspect_finished():
+			_facing_yaw = avatar.rotation.y
+	else:
+		_emotes.step(avatar, delta, walking, _is_crouching)
+		if _emotes.inspect_finished():
+			_facing_yaw = avatar.rotation.y
 	_update_take_prompt(delta)
 	_update_view_prompt(delta)
 	_update_dog_prompt(delta)
+	_update_tv_prompt(delta)
 	# Painting view: advance the open/close camera tween, or keep the
 	# orbit camera on the frame while looking around it.
 	_painting_view.step(delta)
+	# Video panel: close it if its TV's wing unloaded under us.
+	_video_panel.step(delta)
 
 	# Head Bob & Footsteps
 	_process_head_bob(delta, direction.length() > 0.1 and is_on_floor(), current_speed)
