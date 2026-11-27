@@ -24,7 +24,15 @@ extends Node3D
 
 const SCREEN_SIZE := Vector2(1.6, 0.9)
 const FRAME_SIZE := Vector3(1.78, 1.08, 0.07)
-const SCREEN_Z := 0.045
+const SCREEN_Z := 0.095
+## Real flat-screen bezel (Alex Safayan, CC-BY): 4.06 x 2.39 m as
+## imported, off-centre (AABB centre -0.43, +0.37), screen on +Z.
+## At 0.44 the bezel is 1.79 x 1.05 m and its front face sits at
+## z +0.088, just behind the screen quad at SCREEN_Z. If the GLB is
+## ever missing, the old box frame is built instead.
+const TV_GLB_PATH := "res://assets/models/japanese/flat-screen-tv-alex-safayan.glb"
+const TV_GLB_SCALE := 0.44
+const TV_GLB_OFFSET := Vector3(0.19, -0.16, 0)
 const VIEWPORT_SIZE := Vector2i(640, 360)
 const SLIDE_SECONDS := 5.0
 
@@ -158,17 +166,25 @@ func _ready() -> void:
 		_show_slide(0)
 
 func _build_frame() -> void:
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.08, 0.08, 0.09)
-	frame_mat.roughness = 0.4
-	frame_mat.metallic = 0.2
-	var frame := MeshInstance3D.new()
-	frame.name = "Frame"
-	var frame_box := BoxMesh.new()
-	frame_box.size = FRAME_SIZE
-	frame.mesh = frame_box
-	frame.material_override = frame_mat
-	add_child(frame)
+	var glb: PackedScene = load(TV_GLB_PATH) if ResourceLoader.exists(TV_GLB_PATH) else null
+	if glb != null:
+		var frame := glb.instantiate() as Node3D
+		frame.name = "Frame"
+		frame.scale = Vector3.ONE * TV_GLB_SCALE
+		frame.position = TV_GLB_OFFSET
+		add_child(frame)
+	else:
+		var frame_mat := StandardMaterial3D.new()
+		frame_mat.albedo_color = Color(0.08, 0.08, 0.09)
+		frame_mat.roughness = 0.4
+		frame_mat.metallic = 0.2
+		var frame := MeshInstance3D.new()
+		frame.name = "Frame"
+		var frame_box := BoxMesh.new()
+		frame_box.size = FRAME_SIZE
+		frame.mesh = frame_box
+		frame.material_override = frame_mat
+		add_child(frame)
 	_screen_mat = StandardMaterial3D.new()
 	_screen_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_screen_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

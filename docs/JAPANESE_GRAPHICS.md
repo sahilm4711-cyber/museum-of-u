@@ -1,0 +1,428 @@
+# Japanese Graphics Upgrade — v5.4 (Eternal Sakura Realm, Phase 1)
+
+**Date:** 2026-11-28. **Base:** v5.3 merged (video TVs + TV Room + Japanese
+theme + butterflies + GLB characters). **All v5.3 features preserved** —
+nothing was removed or re-keyed. The only behaviour changes are visual:
+real PBR floors/walls/ceilings, real models where the licence allows,
+a furnished TV-room lounge, garden animals, and two hero butterflies.
+
+## 0. The licence finding that reshaped this build — read first
+
+During the model search, the home-model research found that **Quaternius
+changed its licence on 2026-08-28**: the "Quaternius Asset License v1.0"
+permits use in a product but **forbids redistributing the asset files
+themselves** as a standalone asset or asset pack — which is what
+committing `.glb` files to the public fork is. Its section 7 says changes
+do not apply retroactively (files obtained before 2026-08-28 under CC0
+stay CC0), but every Quaternius file in the model pack was downloaded on
+2026-11-27/28, after the change. Poly Pizza still labels them "Public
+Domain (CC0)" — that mirror label is stale; the author's own licence
+governs. Independent confirmation: the cartopolis project's
+`LICENSE-THIRD-PARTY.md` records the same change and the same conclusion
+("Anything downloaded from Quaternius from now on is not [fine], and must
+not be added to `assets/`").
+
+**Consequence for this build:** no Quaternius file ships in this zip.
+The slots that would have used Quaternius models use the v5.2
+GDScript-built pieces instead (torii, shoji, bamboo, koi, lilypads,
+rocks, benches, reception counter). The same block covers the pack's
+rigged Shiba (so Momo stays GDScript-built), the Quaternius deer / fox /
+cat (those garden slots stay empty), and the Quaternius animated
+man/woman fallbacks. The separate research pack
+(`~/workspace/mou-model-pack/`) still holds Quaternius GLBs — **do not
+copy any of them into the repo**. If Pro wants the Quaternius look back,
+the legal routes are: (a) use them only in a private build that is never
+pushed, or (b) get written permission from Quaternius, or (c) find a
+clean-licence replacement per slot.
+
+## 1. What changed
+
+### 1.1 Shell — real PBR floors, walls, ceilings (`gallery_builder.gd`)
+
+The wing geometry is merged per-material meshes, so the shell change is
+a material change, not a geometry change:
+
+- **Cedar wainscot, 0.9 m high, in the public rooms (0, 1, 2, 3) and the
+  TV Room.** `wall_finish()` returns the cedar PBR material below
+  0.9 m; `wall_piece()` splits the wall boxes at 0.9 m (mirroring the
+  room-7 cabinet-dado split at 0.60 m). Warm wood below, plaster above.
+- **Wood plank floors in the galleries (rooms 0–3).** `envelope()`
+  lays the wood-floor PBR material; skylight rooms get the daylight
+  duplicate with the same `shadowless`/`lantern`/`to_sun` pool
+  uniforms the marble floor had.
+- **Tatami floor in the TV Room** (the old tatami overlay is gone —
+  the floor itself is tatami now) and **marble kept in room 7**,
+  concrete elsewhere.
+- **Wood ceilings (oak boards) in rooms 0, 1, 2, 3, 7 + TV Room**
+  (was 0, 3, 7).
+- **New shader `assets/shaders/museum_japanese_pbr.gdshader`:**
+  world/wing-local UV projection (floor `(x,z)`, wall `(along,y)`),
+  albedo + roughness maps only — **no normal map** (the wall/floor
+  overlays are BoxMeshes with no reliable tangents), tint, `uv_scale`,
+  specular, and the daylight-pool uniforms + `lantern_light()` copied
+  from `museum_marble.gdshader`. Textures: Poly Haven CC0
+  (`tatami_mat`, `japanese_cedar_planks`, `wood_floor`, `sand_01`,
+  each diff + nor_gl + rough — the nor_gl maps are in the zip but
+  unused by the shader; they are there for a later normal-mapped
+  pass). Cedar `uv_scale` 0.5, wood floor 0.5, tatami 0.568 (one tile
+  is two mats = 1.76×1.76 m), sand 0.5. Plank directions were checked
+  by viewing the texture images: cedar planks run vertically in the
+  image (vertical boards on the wainscot), wood floor planks run
+  vertically too (planks run along world Z on floors). Sand is plain
+  fine sand with no rake pattern — the rake lines stay geometry.
+
+### 1.2 Theme (`japanese_theme.gd`) — real models where legal, GDScript where not
+
+Same hooks, groups, positions and counts as v5.2, except where noted:
+
+| Piece | Now | Licence |
+|---|---|---|
+| Torii at (0,0,8) | GDScript gate, vermilion pillars, dark caps | — (built) |
+| Shoji, 1 per public room + TV Room | GDScript paper + oak lattice | — (built) |
+| Hanging lanterns ×2, entrance walkway | Kay Lousberg GLB, origin at top (hangs 1.31 m), cord to ceiling 6.0, warm OmniLight | CC0 |
+| Chochin ×2, TV Room | Sophie Kim GLB, scale 0.7, paper made emissive + warm light | CC-BY |
+| Cherry blossom ×3 | konta johanna GLB, 0.018 entrance / 0.015 garden | CC-BY |
+| Bamboo ×3 | GDScript planters (trough + stalks); mid moved to (−16.0,41.0) to clear the zen garden | — (built) |
+| Koi pond | Poly by Google GLB basin (base y −0.10 → node +0.10) | CC-BY |
+| Koi ×3 | GDScript fish, slow circles, `KOI_Y = 0.17` | — (built) |
+| Lilypads ×2 | GDScript flat discs at y 0.20 | — (built) |
+| Zen garden | Real sand PBR bed + 6 rake strips + GDScript rocks | — (built) |
+| Stone tōrō ×2 | Flopsi GLB, scale 0.5, node y +1.10 (origin 2/3 up) | CC-BY |
+| Post lanterns ×2 | Kay Lousberg GLB, scale 0.5, yaw toward pond, warm light at head | CC0 |
+| Reception counter | Code-built oak top + dark base + gold trim at (−5,0,16), yaw PI/2, with a CreativeTrio table lamp (scale 1.35) on top | CC0 (lamp) |
+| Bonsai hero, TV Room NE corner | Grönert GLB, once only, node y +0.78 (pot hangs below origin) | CC-BY |
+| Tatami entrance mat (0,0,3) | Builder tatami PBR material, 3.6×1.8 m | — |
+
+### 1.3 TV bezels (`museum_tv.gd`)
+
+Every TV now wears the **Alex Safayan flat-screen GLB** (CC-BY) instead
+of the code-built dark box frame: scale 0.44 (bezel 1.79×1.05 m),
+offset (0.19,−0.16,0) to centre the off-centre AABB, screen quad moved
+to `SCREEN_Z` 0.095 (front face at +0.088). If the GLB is missing, the
+old box frame is built instead — a bad zip never breaks the TVs.
+
+### 1.4 Warm light (`museum_world.gd`, `museum_manager.gd` — manager unchanged)
+
+Ambient light colour `e4e9f3` (cool blue-grey) → **`f2e6d2` (warm
+cream)**, energy stays 0.30. Sun stays warm-tinted `ffe3c0` by the
+manager. This is the OpenHome3D hemisphere fill (sky `#FFF6E8` family)
+ported to Godot's `AMBIENT_SOURCE_COLOR`.
+
+### 1.5 TV-room lounge (`gallery_builder.gd` — `install_tv_room()` + `_tv_room_lounge()`)
+
+The two old benches are gone; the room is now a lounge (home-model
+search winners, all licence-clean):
+
+| Piece | Model / author | Scale / note |
+|---|---|---|
+| Couch (3-seater) | "Couch" by J-Toastie, Poly Pizza | 0.85× (≈2.24 m); long axis Z, faces ±X — placed unrotated to face the east-wall screen; **facing is a visual-check item** (if it faces west on the playtest, add `rotation.y = PI`) |
+| Coffee table | "Rounded Coffee Table" by Zsky, Poly Pizza | 0.75×, rides y +0.25 (origin at middle) |
+| Rug | KayKit Furniture Bits (via OpenHome3D) | as-is, 3.0×2.0 m, under couch + table |
+| Armchair | KayKit Furniture Bits (via OpenHome3D) | 0.55×, yaw PI/4 |
+| Lounge chair | Kenney Furniture Kit 2.0 (via OpenHome3D) | 2.0×, in a wrapper with child offset (−0.49, 0, +0.41) to centre the edge-origin model, yaw −PI/4 |
+| Standing lamp | "Standing lamp" by jeremy, Poly Pizza | 0.15× (≈1.49 m tall), NW corner |
+
+All in group `museum_tv_lounge`. No collision; the walk-in arch
+(x 6, z 3) and the screens stay clear.
+
+### 1.6 Garden animals (`scripts/animals/garden_animals.gd`, new)
+
+Gobkit CC0 only, in the Garden Lounge by the koi pond (wing-local
+coords, same in every wing):
+
+| Animal | Model | Scale | Behaviour |
+|---|---|---|---|
+| Kingfisher (kawasemi) | Gobkit | 4× (≈0.16 m) | Perched by the pond, idle clip |
+| Duck | Gobkit | **0.001×** (≈0.44 m; authored ~400 m — the odd one out) | Floating on the pond, idle clip, slow circle drift |
+| Glass frog | Gobkit | 4× (≈0.15 m, display size) | Pond edge, idle clip |
+| Hare (usagi) | Gobkit | 8× (≈0.43 m) | By the zen area, idle clip |
+
+All face +Z as imported; clips are the Gobkit named clips
+(`idle`, `walk`, `attack`, `dead`), looped. No collision. Full
+wandering animal AI is Phase 7 work — these idle (the duck drifts).
+
+### 1.7 Hero butterflies (`scripts/animals/butterflies.gd`)
+
+The GDScript swarm stays (1 per public room + TV Room + 2 extras,
+orange/blue/white/pink, flapping pivots, circle + bob). Two **hero**
+butterflies join it, each flying its own `Fly` clip (the clip flaps
+the wings; `_process` moves the node and skips the pivots for heroes):
+
+| Butterfly | Model | Scale |
+|---|---|---|
+| Blue Morpho | vinish.dev | 1.0 (14.7 cm wingspan) |
+| Monarch | vinish.dev | 1.5 (≈0.15 m wingspan) |
+
+~17k tris each — two instances only, never a swarm. The pack's
+1DesignTool Blue Morpho stays **excluded** (licence forbids
+redistribution); the vinish CC-BY morpho replaces it legally.
+
+## 2. OpenHome3D techniques used (and one deliberately not used)
+
+OpenHome3D (yuyou-dev/OpenHome3D, React 19 + three.js 0.185.1, MIT code,
+337 CC0 furniture GLBs — Kenney Furniture Kit 2.0 + KayKit Furniture
+Bits 1.0 + KayKit Restaurant Bits 1.0) was learned first
+(skill: `~/workspace/custom-skills/openhome3d_learned/SKILL.md`).
+What transferred to Godot:
+
+- **Warm hemisphere + sun lighting.** OpenHome3D: warm hemisphere fill
+  (`#FFF6E8` sky / `#D9C8E8` lavender ground, 1.35) + one directional
+  sun (`#FFF2DF`, 2.2), PCF shadows 2048. Godot: warm cream ambient
+  `f2e6d2` + the existing warm sun tint; SSAO on. (Godot SSAO is
+  monochrome — the lavender ground bounce is approximated by the warm
+  ambient, not a purple tint.)
+- **Single palette source of truth.** OpenHome3D's `palette.ts` (14
+  keys). This build's palette: cream plaster, cedar/oak wood,
+  vermilion, warm gold trim, sakura pink, stone grey — the same
+  discipline, in the builder/theme materials.
+- **Toon via a shared gradient map.** OpenHome3D converts every GLB
+  material to MeshToonMaterial with one 4-step gradient map (bytes
+  `[120, 175, 220, 255]`, thresholds ≈ 0.47/0.69/0.86/1.0).
+- **Derived walls from room rects** (OpenHome3D `walls.ts`: 0.12 m
+  walls, doorways as notches, windows as holes). The museum already
+  derives its walls from the plan the same way — this build extends
+  that pattern (wainscot split at 0.9 m, ceilings per room).
+- **Seeded furnishing** (OpenHome3D `layout.ts`: rule kinds, collision
+  margin, door clearance, wall inset). The TV-room lounge follows the
+  same discipline: positions derive from the room's real rect, nothing
+  blocks the arch or the screens.
+- **GLB normalisation** (auto-ground min.y=0, uniform scale to fit).
+  Every placed GLB in §1 carries its verified as-imported AABB and
+  scale (see §5).
+- **Cel/toon shading — tested, NOT shipped.** A scratch test
+  (`test_cel.gd`, validate copy only) proved a 4-band cel shader
+  (OpenHome3D's thresholds) compiles and runs on a merged wall mesh
+  and on the GLB character's 11 meshes with 0 errors. It is not
+  shipped because a *partial* cel look would read as a bug: the wall/
+  floor ShaderMaterials could be cel, but the GLB characters (imported
+  StandardMaterial3D), the photo prints (unshaded quads) and the TV
+  screens (SubViewport) cannot share it — and Godot has no
+  EdgesGeometry, so the toon outlines (OpenHome3D's `<Edges>` +
+  inverted-hull fallback, ink `#2E2A26`) have no clean equivalent on
+  the 1,353-mesh bonsai and friends. Standard PBR + warm lighting
+  delivers the OpenHome3D warmth without the inconsistency.
+
+## 3. Model search (widened brief)
+
+### 3.1 Best 3D home models on GitHub
+
+Repos compared: **OpenHome3D** (337 CC0 furniture GLBs, Kenney +
+KayKit, verified in the skill), **Poly Pizza** (aggregator — the
+individual models below, CC0/CC-BY per model page), **Quaternius**
+packs (rejected on licence — see §0), **Poly Haven** (rejected: models
+ship as multi-file glTF + JPGs, no plain GLB; realistic PBR style
+clashes with the low-poly museum), **Khronos glTF-Sample-Assets**
+sofas (rejected: realistic PBR, ~3–5 MB each, style + size mismatch),
+**Smart Floor** (rejected: only one `.glb` in the repo; its 84 items
+are not shippable GLBs), **KayKit other packs** (Dungeon/Medieval/
+Halloween/City/Space/Character — no home models, off-theme),
+**Godot demo / three.js example models** (no home furniture beyond
+Kenney, already covered). **Winner: a mix — Poly Pizza beats
+OpenHome3D for 4 of the 7 TV-room slots, OpenHome3D wins the other
+3.** No other repo beat them. Winners are in §1.5 (full research:
+`~/workspace/mou-home-models/README.md`). Rejected during research:
+"Oriental rug" (Poly by Google — broken 3ds Max export, 449,715-unit
+bounds, 104 meshes, deleted), "Modern rug" (jeremy — 10 m long, plain
+grey; KayKit striped rug wins), Poly Pizza duplicates of Kenney/
+Quaternius models (add nothing).
+
+### 3.2 Best realistic animals
+
+Sources checked: Poly Pizza / Quaternius, Gobkit freebies, vinish.dev,
+Vuena (itch), Benceaki (itch), 1DesignTool, Sketchfab (not used — login
+wall), Poly Haven (no animals), Kenney/KayKit (blocky cartoon animals
+only), Mixamo / RenderPeople (not applicable, excluded anyway).
+**Honest headline: no free CC0/CC-BY *photoreal* animal with walk +
+idle exists from any source checked.** The attainable bar is
+"anatomically correct low-poly". Results:
+
+| Slot | Verdict |
+|---|---|
+| Shiba Inu | **Pack's Quaternius Shiba wins on paper — BLOCKED by licence (§0).** No better Shiba exists free; the Quaternius Dog/Husky are the same pack/style, not breed-correct, no sit clip. Momo stays GDScript-built. |
+| Cat | Quaternius Cat wins by default (only animated CC0 cat with walk + idle) — **BLOCKED by licence (§0)**. Alternate: Vuena "Cute Pets" (CC0, 13 clips incl. sit/sleep/eat) — toy/blocky, no direct download URL. Slot empty for now. |
+| Bird | **Gobkit Kingfisher wins** (kawasemi, natural colours, 4 named clips). Quaternius Pigeon rejected (cute/blob + purple). Gobkit Pigeon kept as an alternate (not placed). |
+| Deer | Quaternius Deer (46 bones, 13 clips) wins on paper — **BLOCKED by licence (§0)**. Gobkit Doe not downloaded (loses on rig + clips). Slot empty for now. |
+| Fox | Quaternius Fox (51 bones, 12 clips) wins on paper — **BLOCKED by licence (§0)**. Slot empty for now. |
+| Rabbit / Frog / Duck | **Gobkit Hare / GlassFrog / Duck win** (CC0, 4 named clips each) — placed (§1.6). |
+| Butterfly (blue) | **vinish.dev Blue Morpho wins** (CC BY 4.0, Fly clip) — replaces the excluded 1DT morpho. |
+| Butterfly (orange) | **vinish.dev Monarch wins** (CC BY 4.0, Fly clip) — hero orange. The pack's Momus Park butterfly (112 tris, CC0) stays the cheap swarm option (the GDScript swarm approximates it). |
+| Butterfly (white) | Pack's Cabbage White (vinish.dev, CC BY 4.0) stays — no challenger. |
+
+Full research: `~/workspace/mou-animal-models/MODELS_animals2.md`
+(11 models, all verified in Godot 4.7 headless). The Quaternius
+Pigeon is downloaded there but **rejected** (purple, cartoon) — do
+not use unless retextured grey. The 1DesignTool red-crowned crane is
+**excluded** (licence, like the morpho).
+
+## 4. Licences + credit lines (everything used)
+
+**CC-BY — credit these before shipping (put the lines in the repo
+credits / about panel):**
+
+- `"Couch" by J-Toastie, CC-BY 3.0, via Poly Pizza`
+- `"Standing lamp" by jeremy, CC-BY 3.0, via Poly Pizza`
+- `"Rounded Coffee Table" by Zsky, CC-BY 3.0, via Poly Pizza`
+- `"Blue Morpho Butterfly" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0`
+- `"Monarch Butterfly" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0`
+- Red chochin lantern by Sophie Kim, CC-BY (pack credit line in
+  `~/workspace/mou-model-pack/MODELS.md`)
+- Stone tōrō lantern by Flopsi, CC-BY
+- Cherry blossom tree by konta johanna, CC-BY
+- Sakura bonsai by Grönert, CC-BY
+- Koi pond by Poly by Google, CC-BY
+- Flat-screen TV by Alex Safayan, CC-BY
+
+**CC0 — no credit required (optional courtesy line):**
+
+- KayKit Furniture Bits 1.0 + Kenney Furniture Kit 2.0 (OpenHome3D):
+  armchair, lounge chair, rug. (Kenney, CC0; KayKit, CC0.)
+- "Lamp With Shade" by CreativeTrio (table lamp).
+- Hanging + post lanterns by Kay Lousberg.
+- Gobkit animals: kingfisher, duck, glass frog, hare.
+- Poly Haven textures: tatami, cedar planks, wood floor, sand.
+- CharacterCreator male/female GLBs: CC0-1.0 (from the v5.3 build,
+  unchanged here).
+
+**NOT used (excluded on licence):** all Quaternius models (see §0);
+the 2 furniture doors + Blue Morpho from the model pack (licence
+flags in `MODELS.md`); RenderPeople zips (paid + static posed);
+Mixamo (Adobe forbids redistributing raw files).
+
+## 5. What was NOT changed
+
+- No v5.3 feature was removed or re-keyed: TVs + TV Room, painting
+  view (E), emotes (G/X/R/I), K take-frame, teleport map (M), TPP/FPP
+  (V), MAP/CHARACTER buttons, companion, Momo the dog, GLB characters,
+  butterflies, E-priority chain, doors, photo loading.
+- No change to `export_presets.cfg`, the LICENSE, the photo library,
+  the save system, VR, or the pristine original
+  (`~/workspace/museum-of-u-source`, untouched).
+- Pedestals, japanese-door, counter-drawers, bench-a, the japanese-room
+  diorama (single mesh, cannot be split), the vintage TV, the
+  freestanding TV and the cherry-blossom billboard from the pack were
+  NOT placed — exhibit plinths already serve the pedestal role and
+  there is no clean spot that does not block photo sightlines. They
+  stay available for a later pass.
+- The couch is the heaviest single new file (4.05 MB texture). The
+  lightweight fallback is Kenney `loungeSofa.glb` (9.6 KB, CC0) if
+  size ever matters.
+
+## 6. Verification (Godot 4.7 headless, validate copy)
+
+- `--import`: 0 errors. `--check-only` clean on all 6 touched scripts
+  (`gallery_builder.gd`, `japanese_theme.gd`, `museum_tv.gd`,
+  `museum_world.gd`, `butterflies.gd`, `garden_animals.gd`).
+- **New `test_japanese_graphics.gd`: 66/66 ALL PASS** (choice=female):
+  torii/shoji/bamboo/koi/benches/counter GDScript-built, shell PBR
+  materials via the merged geometry's exposed faces, lanterns/blossom/
+  bonsai/pond/TV bezels GLB, butterflies (7 swarm + 2 heroes with Fly
+  clips), sun warm, lounge furniture (couch 2.63 m as imported at
+  0.85×, coffee table +0.25 m), garden animals (4 species, idle clips
+  playing, duck drifts in 3 s).
+- Regressions, choice=female, 0 script errors: `test_tv` 81/81,
+  `test_glb` 73/73, `test_v4` 55/55 (fallback mode), `test_emotes`
+  ALL PASS (fallback), `test_dog` 44/44, `test_painting` 45/45,
+  `test_v3` 31/31, `test_japanese_theme` 28/31 — the 3 failures are
+  the superseded checks (wood-floor overlays and the TV Room tatami
+  field were removed because the floors are real now).
+- `test_cel.gd` (scratch, not shipped): cel shading compiles and
+  runs — look not judged (see §2).
+
+## 7. Honest limits — Pro must playtest these on Kali
+
+Headless Godot cannot render, so none of this was seen:
+
+1. **How it looks.** The whole upgrade — wainscot/plaster split,
+   wood/tatami floors, ceilings, lounge, animals, heroes.
+2. **Couch facing.** Placed unrotated to face the east-wall screen;
+   if it faces west, add `rotation.y = PI` in `_tv_room_lounge()`.
+3. **Koi water level.** `KOI_Y = 0.17` is a guess matching the old
+   flat-water level; if the fish ride above the pond water, lower it.
+4. **TV bezel front side.** The screen quad sits at z 0.095 on the
+   assumption the bezel front is +Z (small front details were on the
+   +Z side in the dump); if the screen is behind the bezel, flip it.
+5. **Reception counter sightline.** The 1.15 m counter at (−5,0,16)
+   may graze the bottom sightline of a west-wall photo slot from one
+   standing spot — accepted as minor.
+6. **Bonsai placement.** 74,798 tris, once, in the TV Room NE corner
+   (14.2, 0.78, 0.9) — check it does not crowd the North 2 TV.
+7. **Duck float height.** The duck is authored ~400 m and scaled
+   0.001×; its origin is not at its feet, so it may sit high/low in
+   the water — adjust its y if so.
+8. **Kingfisher colours.** Not visually verified headless (no poster
+   in the Gobkit manifest); Gobkit bakes natural colours into one
+   atlas texture — check in-editor before calling it final.
+9. **TPP feel, walk, buttons, K take/put-back, dog, GLB characters,
+   painting view, TV slideshow** — verified by numbers only, as in
+   every version before this one.
+
+## 8. Files in this zip (repo-relative paths)
+
+```
+assets/shaders/museum_japanese_pbr.gdshader
+assets/models/japanese/armchair-pillows.glb
+assets/models/japanese/couch-jtoastie.glb
+assets/models/japanese/loungeChair.glb
+assets/models/japanese/standing-lamp-jeremy.glb
+assets/models/japanese/lamp-shade-creativetrio.glb
+assets/models/japanese/rounded-coffee-table-zsky.glb
+assets/models/japanese/rug-rectangle-stripes-a.glb
+assets/models/japanese/red-lantern-sophie-kim.glb
+assets/models/japanese/hanging-lantern-kay-lousberg.glb
+assets/models/japanese/post-lantern-stone-kay-lousberg.glb
+assets/models/japanese/japanese-stone-lamp-flopsi.glb
+assets/models/japanese/cherry-tree-konta-johanna.glb
+assets/models/japanese/sakura-bonsai-gronert.glb
+assets/models/japanese/pond-poly-google.glb
+assets/models/japanese/flat-screen-tv-alex-safayan.glb
+assets/models/animals/kingfisher-gobkit.glb
+assets/models/animals/duck-gobkit.glb
+assets/models/animals/glassfrog-gobkit.glb
+assets/models/animals/hare-gobkit.glb
+assets/models/animals/butterfly-blue-morpho-vinish.glb
+assets/models/animals/butterfly-monarch-vinish.glb
+assets/textures/japanese/tatami_mat/tatami_mat_diff_2k.jpg
+assets/textures/japanese/tatami_mat/tatami_mat_nor_gl_2k.jpg
+assets/textures/japanese/tatami_mat/tatami_mat_rough_2k.jpg
+assets/textures/japanese/japanese_cedar_planks/japanese_cedar_planks_diff_2k.jpg
+assets/textures/japanese/japanese_cedar_planks/japanese_cedar_planks_nor_gl_2k.jpg
+assets/textures/japanese/japanese_cedar_planks/japanese_cedar_planks_rough_2k.jpg
+assets/textures/japanese/wood_floor/wood_floor_diff_2k.jpg
+assets/textures/japanese/wood_floor/wood_floor_nor_gl_2k.jpg
+assets/textures/japanese/wood_floor/wood_floor_rough_2k.jpg
+assets/textures/japanese/sand_01/sand_01_diff_2k.jpg
+assets/textures/japanese/sand_01/sand_01_nor_gl_2k.jpg
+assets/textures/japanese/sand_01/sand_01_rough_2k.jpg
+scripts/museum/gallery_builder.gd
+scripts/museum/japanese_theme.gd
+scripts/museum/museum_tv.gd
+scripts/museum/museum_world.gd
+scripts/animals/butterflies.gd
+scripts/animals/garden_animals.gd
+docs/JAPANESE_GRAPHICS.md
+docs/ETERNAL_SAKURA_ASSESSMENT.md
+MANIFEST.md
+```
+
+NOT in the zip: `.import` files (regenerated by the editor import),
+`.uid` files, test files, the unused Fourie torii / shoji-interior
+GLBs, and **no Quaternius file of any kind**.
+
+## 9. Kali steps (Pro — copy-paste, in order)
+
+```
+cd ~/museum-of-u
+curl -L -o mou-japanese-graphics.zip <LINK>
+unzip -o mou-japanese-graphics.zip
+git add assets/shaders/museum_japanese_pbr.gdshader assets/models/japanese assets/models/animals assets/textures/japanese scripts/museum/gallery_builder.gd scripts/museum/japanese_theme.gd scripts/museum/museum_tv.gd scripts/museum/museum_world.gd scripts/animals/butterflies.gd scripts/animals/garden_animals.gd docs/JAPANESE_GRAPHICS.md docs/ETERNAL_SAKURA_ASSESSMENT.md MANIFEST.md
+git commit -m "Japanese graphics upgrade: PBR shell, TV-room lounge, garden animals, hero butterflies (Phase 1)"
+git push
+~/Downloads/Godot_v4.7-stable_linux.x86_64 --headless --path ~/museum-of-u --import
+~/Downloads/Godot_v4.7-stable_linux.x86_64 --headless --path ~/museum-of-u --export-release "Linux" ~/Downloads/"Museum of U-Linux"/"Museum of U.x86_64"
+museum
+```
+
+The `--import` step matters: it imports the new GLBs and extracts
+their embedded textures into `assets/models/japanese/` and
+`assets/models/animals/` (generated files — do not hand-add them).
+Then playtest the list in §7 and report what looks wrong.

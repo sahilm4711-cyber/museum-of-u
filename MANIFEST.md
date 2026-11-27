@@ -518,3 +518,97 @@ actually look (face, jacket + tshirt layering / garment clipping,
 hair) and the third-person feel with real input were verified by
 numbers only, never seen. Sitting is a visual pose only (collision
 capsule does not shrink), same as the built characters.
+
+## What v5.4 changes over v5.3 (Pro, 2026-11-28: OpenHome3D graphics
+## upgrade + best home/animal models; now Phase 1 of THE ETERNAL
+## SAKURA REALM — see docs/ETERNAL_SAKURA_ASSESSMENT.md)
+
+**The licence finding that reshaped this build.** The home-model search
+found that Quaternius published the "Quaternius Asset License v1.0" on
+2026-08-28: use in a product is permitted, but redistributing the asset
+files themselves is forbidden — which is what committing .glb files to
+the public fork is. Section 7 is non-retroactive, but every Quaternius
+file in the model pack was downloaded 2026-11-27/28, after the change
+(Poly Pizza still labels them CC0 — that mirror label is stale).
+Independent confirmation: cartopolis's LICENSE-THIRD-PARTY.md records
+the same change and conclusion. **So no Quaternius file ships in this
+zip.** The slots that would have used Quaternius models use the v5.2
+GDScript-built pieces instead. The same block covers the pack's rigged
+Shiba (Momo stays GDScript-built) and the Quaternius deer/fox/cat
+(those garden slots stay empty). Full evidence + credit lines:
+docs/JAPANESE_GRAPHICS.md.
+
+- **Shell, real PBR (`gallery_builder.gd`, new
+  `assets/shaders/museum_japanese_pbr.gdshader`):** cedar wainscot
+  0.9 m high in public rooms + TV Room (wall split mirrors the room-7
+  dado pattern); wood plank floors in galleries, tatami floor in the
+  TV Room, marble kept in room 7; wood ceilings in rooms 0,1,2,3,7 +
+  TV Room. The shader does world/wing-local UV projection with albedo
+  + roughness maps only (no normal map — BoxMesh overlays have no
+  reliable tangents). Textures: Poly Haven CC0 (tatami, cedar planks,
+  wood floor, sand).
+- **Theme (`japanese_theme.gd`):** same spots/groups/counts as v5.2.
+  Real GLBs where legal — Kay hanging lanterns + post lanterns (CC0),
+  Sophie Kim chochin (CC-BY, emissive paper), konta johanna cherry
+  trees (CC-BY), Flopsi stone toro (CC-BY), Poly by Google pond
+  (CC-BY), Gronert bonsai (CC-BY). GDScript-built where Quaternius
+  was blocked — torii, shoji, bamboo, koi, lilypads, rocks. Reception
+  counter is code-built oak + dark wood + gold trim with a CreativeTrio
+  table lamp (CC0) on top.
+- **TV bezels (`museum_tv.gd`):** Alex Safayan flat-screen GLB
+  (CC-BY), scale 0.44, screen quad at z 0.095; falls back to the old
+  box frame if the GLB is missing.
+- **Warm light (`museum_world.gd`):** ambient `e4e9f3` -> `f2e6d2`
+  (OpenHome3D warm hemisphere, ported).
+- **TV-room lounge (`gallery_builder.gd`):** the two benches are gone;
+  couch (J-Toastie, CC-BY, 0.85x), coffee table (Zsky, CC-BY, 0.75x,
+  y +0.25), rug + armchair (KayKit, CC0), lounge chair (Kenney, CC0,
+  2.0x, edge-origin offset in a wrapper), standing lamp (jeremy,
+  CC-BY, 0.15x). Home-model search verdict: Poly Pizza beats
+  OpenHome3D for 4 of 7 slots, OpenHome3D wins the other 3.
+- **Garden animals (new `scripts/animals/garden_animals.gd`):**
+  Gobkit CC0 kingfisher, duck (scale 0.001x — authored ~400 m),
+  glass frog, hare by the koi pond; idle clips looped, the duck
+  drifts in a slow circle. No collision.
+- **Hero butterflies (`butterflies.gd`):** vinish.dev Blue Morpho +
+  Monarch (CC BY 4.0), Fly clips, 2 instances only; the GDScript
+  swarm stays. The pack's 1DesignTool morpho stays excluded.
+- **Cel/toon shading: tested, NOT shipped.** A scratch test proved a
+  4-band cel shader (OpenHome3D thresholds) compiles and runs on
+  merged meshes and GLB meshes, but a partial cel look across wall
+  shaders / GLB materials / unshaded photo quads / TV SubViewports
+  would read as a bug, and Godot has no EdgesGeometry for outlines.
+  Standard PBR + warm lighting instead.
+- **Benches:** back to the original `carved_bench` exhibit (it has a
+  real collision shape — the dog test's pet-prompt cluster flaked
+  once on it, see below).
+- **Assessment (new `docs/ETERNAL_SAKURA_ASSESSMENT.md`):** Phase 1
+  analysis of the repo as it actually stands — Godot 4.7, 5 scenes,
+  56 scripts, player, inputs, environments, characters, materials,
+  lighting, UI, interaction, teleportation, media, save/load, audio,
+  VR, performance — classified working / needs improvement /
+  incomplete / missing / broken, plus the two-profile save design for
+  Phase 8 (not built now) and the Phase 2–10 roadmap. Private
+  two-person rule: single-player only, no networking anywhere in the
+  repo (verified by code search); the companion is an NPC, preserved.
+
+**Verified Godot 4.7 headless, in the validate copy:** new
+`test_japanese_graphics.gd` ALL PASS 66/66 (choice=female);
+`test_tv` 81/81; `test_glb` 73/73; `test_v4` 55/55 (fallback);
+`test_emotes` ALL PASS (fallback); `test_dog` 44/44 (one run hit the
+known pre-existing pet-prompt flake — random dog placement puts the
+line-of-sight ray through a wall/bench; two re-runs passed);
+`test_painting` 45/45; `test_v3` 31/31; `test_japanese_theme` 28/31
+(the 3 failures are the superseded checks: wood-floor overlays and
+the TV Room tatami field were removed because the floors are real
+now). `--check-only` clean on all 6 touched scripts; `--import` 0
+errors; 0 script errors in every run.
+
+**Known limits (Pro must test on his laptop).** How the whole upgrade
+looks (never rendered); couch facing (placed unrotated toward the
+screen — add `rotation.y = PI` if it faces west); koi water level
+(`KOI_Y = 0.17` is a guess); TV bezel front side (+Z assumed);
+reception counter sightline (may graze one west-wall photo slot);
+bonsai placement (74,798 tris, TV Room NE corner); duck float height
+(origin is not at its feet); kingfisher colours (not visually
+verified). Full list: docs/JAPANESE_GRAPHICS.md §7.

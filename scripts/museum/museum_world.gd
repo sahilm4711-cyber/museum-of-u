@@ -16,8 +16,10 @@ func _enter_tree() -> void:
 	environment.sky=sky
 	# Align the park panorama's afternoon sun with the directional light.
 	environment.sky_rotation.y = deg_to_rad(-28.0)
+	# Warm cream ambient (OpenHome3D hemisphere sky #FFF6E8): the
+	# old cool blue-grey ("e4e9f3") fought the warm Japanese palette.
 	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color=Color("e4e9f3")
+	environment.ambient_light_color=Color("f2e6d2")
 	environment.ambient_light_energy=.30
 	environment.ambient_light_sky_contribution = 0.0
 	environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC

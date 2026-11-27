@@ -6,6 +6,15 @@ const Plan = preload("res://scripts/museum/gallery_plan.gd")
 const TV = preload("res://scripts/museum/museum_tv.gd")
 const JapaneseTheme = preload("res://scripts/museum/japanese_theme.gd")
 const Butterflies = preload("res://scripts/animals/butterflies.gd")
+const GardenAnimals = preload("res://scripts/animals/garden_animals.gd")
+## TV-room lounge furniture (home-model search, 2026-11-28 — all
+## licence-clean: Kenney/KayKit CC0, J-Toastie/jeremy/Zsky CC-BY).
+const COUCH_SCENE := preload("res://assets/models/japanese/couch-jtoastie.glb")
+const ARMCHAIR_SCENE := preload("res://assets/models/japanese/armchair-pillows.glb")
+const LOUNGE_CHAIR_SCENE := preload("res://assets/models/japanese/loungeChair.glb")
+const STANDING_LAMP_SCENE := preload("res://assets/models/japanese/standing-lamp-jeremy.glb")
+const COFFEE_TABLE_SCENE := preload("res://assets/models/japanese/rounded-coffee-table-zsky.glb")
+const RUG_SCENE := preload("res://assets/models/japanese/rug-rectangle-stripes-a.glb")
 const STRIDE := Plan.STRIDE
 const TV_WIDTH := 1.76
 const TV_CENTER_Y := 1.6
@@ -23,6 +32,12 @@ const FRAME_BORDER := .34
 const PHOTO_MARGIN := .60
 const DOOR_HALF_WIDTH := .5229663
 const DOOR_HEIGHT := 2.4741629
+const DADO_HEIGHT := 0.9
+const DADO_ROOMS := [0, 1, 2, 3]
+var wainscot: ShaderMaterial
+var wood_floor: ShaderMaterial
+var tatami_floor: ShaderMaterial
+var sand_bed: ShaderMaterial
 var wall: ShaderMaterial
 var partition_material: ShaderMaterial
 var marble: Material
@@ -77,6 +92,25 @@ func _init() -> void:
 	uprights.set_shader_parameter("grain_axis", Vector3.UP)
 	sash = oak.duplicate()
 	sash.set_shader_parameter("grain_axis", Vector3.BACK)
+	# Japanese PBR surfaces (Pro, 2026-11-28): real cedar / wood /
+	# tatami / sand textures from the model pack, through one shared
+	# world-anchored shader (see museum_japanese_pbr.gdshader).
+	wainscot = ShaderMaterial.new()
+	wainscot.shader = preload("res://assets/shaders/museum_japanese_pbr.gdshader")
+	wainscot.set_shader_parameter("albedo_tex", preload("res://assets/textures/japanese/japanese_cedar_planks/japanese_cedar_planks_diff_2k.jpg"))
+	wainscot.set_shader_parameter("roughness_tex", preload("res://assets/textures/japanese/japanese_cedar_planks/japanese_cedar_planks_rough_2k.jpg"))
+	wainscot.set_shader_parameter("uv_scale", Vector2(0.5, 0.5))
+	wood_floor = wainscot.duplicate()
+	wood_floor.set_shader_parameter("albedo_tex", preload("res://assets/textures/japanese/wood_floor/wood_floor_diff_2k.jpg"))
+	wood_floor.set_shader_parameter("roughness_tex", preload("res://assets/textures/japanese/wood_floor/wood_floor_rough_2k.jpg"))
+	tatami_floor = wainscot.duplicate()
+	tatami_floor.set_shader_parameter("albedo_tex", preload("res://assets/textures/japanese/tatami_mat/tatami_mat_diff_2k.jpg"))
+	tatami_floor.set_shader_parameter("roughness_tex", preload("res://assets/textures/japanese/tatami_mat/tatami_mat_rough_2k.jpg"))
+	# One texture tile is two mats (1.76 x 1.76 m): 1/1.76 per metre.
+	tatami_floor.set_shader_parameter("uv_scale", Vector2(0.568, 0.568))
+	sand_bed = wainscot.duplicate()
+	sand_bed.set_shader_parameter("albedo_tex", preload("res://assets/textures/japanese/sand_01/sand_01_diff_2k.jpg"))
+	sand_bed.set_shader_parameter("roughness_tex", preload("res://assets/textures/japanese/sand_01/sand_01_rough_2k.jpg"))
 	cove.emission_enabled = true
 	cove.emission = Color("ffe4b3")
 	cove.emission_energy_multiplier = .68
@@ -180,7 +214,17 @@ func sky_window(opening: Dictionary) -> void:
 	bounce.distance_fade_length = 6
 	wing.add_child(bounce)
 
+func _is_tv_room(room_id: int) -> bool:
+	return plan != null and plan.tv_room_id >= 0 and room_id == plan.tv_room_id
+
 func wall_finish(room_id: int, exterior: bool, top: float) -> Material:
+	# Japanese wainscot: cedar boards on the lower wall of every
+	# public room (and the TV Room), plaster above. `top` is the
+	# piece's top edge; wall_piece() cuts pieces at DADO_HEIGHT so
+	# the lower piece lands here and the upper piece falls through
+	# to the room's normal finish below.
+	if (room_id in DADO_ROOMS or _is_tv_room(room_id)) and top <= DADO_HEIGHT:
+		return wainscot
 	if room_id == 1 and exterior: return clay
 	if room_id == 2 and exterior: return garden_plaster
 	if room_id == 7: return uprights if plan.annex == 1 and top <= CABINET_DADO else annex_plaster
@@ -191,6 +235,14 @@ func wall_piece(edge: Dictionary, start: float, end: float, bottom: float, top: 
 	if end<=start or top<=bottom: return
 	var at:=Vector3(edge.value,(bottom+top)/2,(start+end)/2) if edge.axis==0 else Vector3((start+end)/2,(bottom+top)/2,edge.value)
 	var size:=Vector3(.2,top-bottom,end-start) if edge.axis==0 else Vector3(end-start,top-bottom,.2)
+	# Japanese dado: cut the wall at DADO_HEIGHT so the lower piece
+	# gets the cedar wainscot and the upper piece keeps its plaster.
+	# (The room-7 cabinet dado below is the same pattern at 0.60 m.)
+	var dado_room: bool = edge.room in DADO_ROOMS or edge.neighbor in DADO_ROOMS or _is_tv_room(edge.room) or _is_tv_room(edge.neighbor)
+	if dado_room and bottom < DADO_HEIGHT and top > DADO_HEIGHT:
+		wall_piece(edge, start, end, bottom, DADO_HEIGHT)
+		wall_piece(edge, start, end, DADO_HEIGHT, top)
+		return
 	if (edge.room == 7 or edge.neighbor == 7) and plan.annex == 1 and bottom < CABINET_DADO and top > CABINET_DADO:
 		wall_piece(edge, start, end, bottom, CABINET_DADO)
 		wall_piece(edge, start, end, CABINET_DADO, top)
@@ -255,10 +307,27 @@ func envelope(to_sun: Vector3) -> void:
 	var daylight_floors: Array[ShaderMaterial] = []
 	for room_data in plan.rooms:
 		var sky: Rect2=room_data.sky
-		var ceiling: Material = soffit if room_data.id in [0, 3, 7] else wall
-		var floor_finish: Material = marble if room_data.id == 7 else concrete
+		# Wood-board ceilings in every public room (the oak soffit
+		# the entrance / cross gallery already had), plaster elsewhere.
+		var ceiling: Material = soffit if room_data.id in [0, 1, 2, 3, 7] or _is_tv_room(room_data.id) else wall
+		# Real floors: wood planks in the galleries, tatami in the
+		# TV Room, marble in the collection room, concrete backstage.
+		var floor_finish: Material
+		if _is_tv_room(room_data.id):
+			floor_finish = tatami_floor
+		elif room_data.id in DADO_ROOMS:
+			floor_finish = wood_floor
+		elif room_data.id == 7:
+			floor_finish = marble
+		else:
+			floor_finish = concrete
 		if sky.has_area():
-			var daylight: ShaderMaterial = marble.duplicate()
+			# The daylight pool rides on the room's own floor
+			# material (wood in the galleries, marble in the
+			# collection room): the PBR shader carries the same
+			# shadowless / lantern / to_sun uniforms the marble
+			# shader does, so the pool lands in the same place.
+			var daylight: ShaderMaterial = wood_floor.duplicate() if floor_finish == wood_floor else marble.duplicate()
 			daylight.set_shader_parameter("shadowless", not GameSettings.value("lighting.shadows_enabled"))
 			daylight.set_shader_parameter("lantern", Vector4(sky.get_center().x, sky.get_center().y, sky.size.x / 2, room_data.height))
 			daylight.set_shader_parameter("to_sun", to_sun)
@@ -642,11 +711,65 @@ func install_tv_room() -> void:
 		var tv := TV.new()
 		tv.setup(spec.title, room_name, "", spec.at, spec.yaw)
 		wing.add_child(tv)
-	# Benches facing the main screen, down the middle of the room.
-	bench(Vector3(cx + 1.0, 0, cz - 1.0), Vector3(rect.end.x, 1.6, cz), "main screen")
-	bench(Vector3(cx + 1.0, 0, cz + 1.0), Vector3(rect.end.x, 1.6, cz), "main screen")
+	# Lounge seating facing the main screen (home-model search,
+	# 2026-11-28): a 3-seater couch, coffee table and rug down the
+	# middle, two chairs angled in from the sides, a standing lamp in
+	# the north-west corner. The old two benches are gone — the couch
+	# is the seating now. All positions derive from the room's real
+	# rect, so the narrow fallback room (x 6..12) still fits.
+	_tv_room_lounge(rect, cx, cz)
 	# Dimmer, warmer light than the galleries.
 	spot(Vector3(cx, 4.1, cz), Vector3(cx + 2.0, 1, cz), false, 4.5, 50.0, 1.6, Color("ffb46b"))
+
+## TV-room lounge furniture. Scales are the verified as-imported
+## sizes from the home-model search (see docs/JAPANESE_GRAPHICS.md):
+## couch 2.63 m long axis Z, faces ±X — placed unrotated so it faces
+## the east-wall screen (facing is a visual-check item: if it faces
+## west on the playtest, add rotation.y = PI); coffee table origin
+## is its middle, so it rides +0.25 m up; lounge chair origin is at
+## one edge, so the model is offset inside a wrapper to centre it.
+## Everything joins group "museum_tv_lounge" for the tests. No
+## collision — the pieces sit clear of the walk-in arch and the
+## screens, and the player walks around them.
+func _tv_room_lounge(rect: Rect2, cx: float, cz: float) -> void:
+	var lounge := Node3D.new()
+	lounge.name = "TVRoomLounge"
+	lounge.add_to_group("museum_tv_lounge")
+	wing.add_child(lounge)
+	var rug := RUG_SCENE.instantiate() as Node3D
+	rug.name = "Rug"
+	rug.position = Vector3(cx + 1.4, 0, cz)
+	lounge.add_child(rug)
+	var couch := COUCH_SCENE.instantiate() as Node3D
+	couch.name = "Couch"
+	couch.position = Vector3(cx + 0.5, 0, cz)
+	couch.scale = Vector3.ONE * 0.85
+	lounge.add_child(couch)
+	var table := COFFEE_TABLE_SCENE.instantiate() as Node3D
+	table.name = "CoffeeTable"
+	table.position = Vector3(cx + 2.3, 0.25, cz)
+	table.scale = Vector3.ONE * 0.75
+	lounge.add_child(table)
+	var armchair := ARMCHAIR_SCENE.instantiate() as Node3D
+	armchair.name = "Armchair"
+	armchair.position = Vector3(cx - 0.7, 0, cz - 1.7)
+	armchair.rotation.y = PI / 4
+	armchair.scale = Vector3.ONE * 0.55
+	lounge.add_child(armchair)
+	var chair_wrap := Node3D.new()
+	chair_wrap.name = "LoungeChair"
+	chair_wrap.position = Vector3(cx - 0.7, 0, cz + 1.7)
+	chair_wrap.rotation.y = -PI / 4
+	lounge.add_child(chair_wrap)
+	var chair := LOUNGE_CHAIR_SCENE.instantiate() as Node3D
+	chair.position = Vector3(-0.49, 0, 0.41)
+	chair.scale = Vector3.ONE * 2.0
+	chair_wrap.add_child(chair)
+	var lamp := STANDING_LAMP_SCENE.instantiate() as Node3D
+	lamp.name = "StandingLamp"
+	lamp.position = Vector3(rect.position.x + 0.6, 0, rect.position.y + 0.7)
+	lamp.scale = Vector3.ONE * 0.15
+	lounge.add_child(lamp)
 
 ## Wall-mounted televisions, one per public wing room: reception
 ## (Arrival Gallery), the main gallery (Sculpture Hall) and the Garden
@@ -812,6 +935,7 @@ func build(index: int, seed_value: int, sun_direction: Vector3) -> Node3D:
 	# flag, both after the wing geometry is built.
 	JapaneseTheme.apply(wing, plan, self)
 	Butterflies.install(wing, plan)
+	GardenAnimals.install(wing, plan)
 	wing.set_meta("geometry",geometry); wing.set_meta("plan",plan); wing.set_meta("photo_slots",slots)
 	wing.set_meta("layout_variant",plan.variant)
 	wing.set_meta("window_count",plan.windows.size())
