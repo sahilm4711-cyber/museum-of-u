@@ -9,6 +9,7 @@ static func category(path: String) -> String:
 	if path.begins_with("render.") or path in ["lighting.shadows_enabled", "environment.ssao.enabled", "environment.fog.enabled"]: return "Graphics"
 	if path.begins_with("audio.") and (path.ends_with(".gain_db") or path.ends_with(".muted")): return "Audio"
 	if path.begins_with("player.camera.") or path == "ui.show_controls_guide": return "Controls & Comfort"
+	if path.begins_with("character."): return "Controls & Comfort"
 	return ""
 
 static func get_value(data: Dictionary, path: String) -> Variant:
@@ -26,7 +27,10 @@ static func strict(data: Dictionary, complete := true) -> String:
 	if complete:
 		for path in SettingsSchema.RULES:
 			if path.begins_with("audio.music."): continue # Optional in older saved visits.
-			if path in ["display.resolution", "layout.museum_annexes"]: continue
+			# Additive field (Phase 4): old saved visits predate the
+			# outfit setting, so a missing one is not an error — the
+			# loader fills the "festival" default for it.
+			if path in ["display.resolution", "layout.museum_annexes", "character.outfit"]: continue
 			if get_value(data, path) == null: return "Missing setting: " + path
 	return ""
 
@@ -68,6 +72,7 @@ static func label(path: String) -> String:
 		"player.camera.fov_degrees":"Field of view", "player.camera.sensitivity":"Mouse sensitivity",
 		"player.camera.sensitivity_preset":"Mouse sensitivity preset",
 		"player.camera.invert_y":"Invert vertical look", "player.camera.bob_amplitude":"Head bob amount", "player.camera.bob_frequency":"Head bob frequency",
+		"character.outfit":"Character outfit",
 		"ui.show_controls_guide":"Show control hints"}
 	return labels.get(path, path.get_slice(".", 1).capitalize())
 
@@ -81,4 +86,5 @@ static func quality_fields() -> Array:
 static func basic(path: String) -> bool:
 	return path in ["display.resolution", "display.window_mode", "display.vsync", "display.fps_limit", "display.show_fps_counter", "render.scale",
 		"lighting.shadows_enabled", "player.camera.sensitivity", "player.camera.sensitivity_preset", "player.camera.invert_y", "player.camera.fov_degrees",
+		"character.outfit",
 		"player.camera.bob_amplitude", "ui.show_controls_guide"] or path in GALLERY_AUDIO

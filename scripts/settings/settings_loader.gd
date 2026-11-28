@@ -146,7 +146,7 @@ func load_launch(args: PackedStringArray, executable: String, source_run: bool, 
 			for part in key.split("."):
 				cursor = cursor.get(part) if cursor is Dictionary else null
 			# Additive fields preserve old presentation/geometry when omitted.
-			if cursor == null and (key == "layout.museum_annexes" or key.begins_with("audio.music.")): continue
+			if cursor == null and (key == "layout.museum_annexes" or key.begins_with("audio.music.") or key == "character.outfit"): continue
 			if not valid_leaf(cursor, Schema.RULES[key]):
 				fatal_error = "Replay has missing or invalid setting: " + key
 				return Schema.defaults()

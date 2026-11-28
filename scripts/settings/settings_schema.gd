@@ -12,6 +12,7 @@ const RULES: Dictionary = {
 	"player.camera.fov_degrees": [75.0, 50.0, 110.0],
 	"player.camera.sensitivity": [0.002, 0.0001, 0.02],
 	"player.camera.sensitivity_preset": ["normal", ["normal", "high"]],
+	"character.outfit": ["festival", ["modern", "festival", "kimono"]],
 	"player.camera.bob_amplitude": [0.04, 0.0, 0.12],
 	"player.camera.bob_frequency": [2.4, 0.5, 5.0],
 	"player.camera.invert_y": [false],

@@ -83,6 +83,17 @@ const GOLD := Color(0.85, 0.68, 0.30)
 const WOOD := Color(0.32, 0.20, 0.10)
 const WOOD_DARK := Color(0.22, 0.13, 0.07)
 
+## Kimono variant (Phase 4, "character.outfit" = "kimono"): the same
+## yukata / happi builder with a longer hem and a different palette —
+## same primitives, no new assets. Male: dark indigo robe, hem
+## dropped 0.25 m; female: deep-red robe with sakura accents, hem
+## dropped 0.22 m (ankle-length formal kimono instead of the
+## knee-length festival yukata).
+const KIMONO_INDIGO := Color(0.05, 0.07, 0.20)
+const KIMONO_INDIGO_DEEP := Color(0.04, 0.05, 0.16)
+const KIMONO_RED := Color(0.55, 0.12, 0.18)
+const KIMONO_RED_DEEP := Color(0.42, 0.08, 0.14)
+
 # Original CharacterCreator garment meshes, by gender. Hidden when
 # the festival clothes go on (the Body / hair / face meshes stay).
 const MALE_CLOTH := ["Cloth_jacket", "Cloth_tshirt", "Cloth_jeans", "Cloth_shoes", "Cloth_briefs"]
@@ -92,8 +103,10 @@ const FEMALE_CLOTH := ["Cloth_dress", "Cloth_shoes", "Cloth_bra", "Cloth_panties
 ## has normalised the model and started "idle" (the bone rest poses
 ## are what the offsets are computed from). Sets the
 ## "festival_clothes" meta on the wrapper, which show_all_parts uses
-## to keep the original garments hidden.
-static func apply_to_glb_avatar(wrapper: Node3D, model: Node3D, gender: String) -> void:
+## to keep the original garments hidden. `outfit` is "festival" or
+## "kimono" (same builder, longer hem + different palette — see the
+## KIMONO_* constants); anything else behaves as "festival".
+static func apply_to_glb_avatar(wrapper: Node3D, model: Node3D, gender: String, outfit := "festival") -> void:
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton == null:
 		return
@@ -111,11 +124,25 @@ static func apply_to_glb_avatar(wrapper: Node3D, model: Node3D, gender: String) 
 		var cloth := model.find_child(cloth_name, true, false) as MeshInstance3D
 		if cloth != null:
 			cloth.visible = false
-	if gender == "female":
+	if outfit == "kimono":
+		if gender == "female":
+			_build_female_glb(skeleton, {"robe": KIMONO_RED, "robe_deep": KIMONO_RED_DEEP, "accent": SAKURA, "hem_drop": 0.22})
+		else:
+			_build_male_glb(skeleton, {"robe": KIMONO_INDIGO, "robe_deep": KIMONO_INDIGO_DEEP, "hem_drop": 0.25})
+		wrapper.set_meta("character_outfit", "kimono")
+	elif gender == "female":
 		_build_female_glb(skeleton)
 	else:
 		_build_male_glb(skeleton)
+		wrapper.set_meta("character_outfit", "festival")
 	wrapper.set_meta("festival_clothes", true)
+
+## Which outfit this avatar was dressed in ("festival" / "kimono" /
+## "modern"); "festival" when the meta was never set.
+static func outfit_of(avatar: Node) -> String:
+	if avatar != null and avatar.has_meta("character_outfit"):
+		return str(avatar.get_meta("character_outfit"))
+	return "festival"
 
 ## True when this avatar wears festival clothes (GLB path).
 static func is_festival_avatar(avatar: Node) -> bool:
@@ -245,10 +272,16 @@ static func _geta(parent: Node3D, side_name: String, foot_x: float, foot_z: floa
 # pelvis 0.923, spine_03 1.140, neck 1.482, head 1.579,
 # upperarm 1.379, lowerarm 1.189, thigh 0.918, calf 0.504, foot 0.071.
 
-static func _build_male_glb(skeleton: Skeleton3D) -> void:
-	var indigo := _mat(INDIGO)
+static func _build_male_glb(skeleton: Skeleton3D, variant := {}) -> void:
+	# Kimono variant (Phase 4): `variant` overrides the robe
+	# palette and drops the hem — an empty variant is the festival
+	# happi exactly as before.
+	var robe_color: Color = variant.get("robe", INDIGO)
+	var robe_deep_color: Color = variant.get("robe_deep", INDIGO_DEEP)
+	var hem_drop := float(variant.get("hem_drop", 0.0))
+	var indigo := _mat(robe_color)
 	var indigo_dark := _mat(INDIGO_DARK)
-	var indigo_deep := _mat(INDIGO_DEEP)
+	var indigo_deep := _mat(robe_deep_color)
 	var ivory := _mat(IVORY)
 	var gold := _mat(GOLD, 0.5)
 	var wood := _mat(WOOD)
@@ -261,18 +294,26 @@ static func _build_male_glb(skeleton: Skeleton3D) -> void:
 	# -> hem flare 0.317. Per-segment scale.z steps down
 	# gradually (0.72 / 0.68 / 0.64 / 0.66) so the side silhouette
 	# curves in at the waist instead of stepping. The coat rides
-	# the chest bone; every segment is centred on the spine, so
-	# the snug check holds.
+	# the chest bone — but ONLY the chest and mid segments: the
+	# waist, skirt, hem and seat ride spine_01 (the hips) instead.
+	# Garment fix (2026-11-28): the lower segments used to ride
+	# spine_03, which the inspect emote rotates +0.18 — every
+	# point BELOW the spine_03 pivot then swings BACKWARD away
+	# from the hips, opening a skin gap at the crotch/hip while
+	# the pelvis stays put (probe: skirt front +0.21 m back,
+	# thighs +0.17 m). On spine_01 nothing in the inspect moves
+	# them relative to the pelvis, so the gap cannot open.
 	var coat := _attach(skeleton, "spine_03")
+	var lower := _attach(skeleton, "spine_01")
 	var robe := _cylinder(coat, "FestivalHappi", 0.245, 0.235, 0.11, Vector3(0, 1.415, 0), indigo)
 	robe.scale.z = 0.72
 	var mid := _cylinder(coat, "FestivalHappiMid", 0.235, 0.215, 0.17, Vector3(0, 1.275, 0.01), indigo)
 	mid.scale.z = 0.68
-	var waist := _cylinder(coat, "FestivalHappiWaist", 0.215, 0.20, 0.17, Vector3(0, 1.105, 0.025), indigo)
+	var waist := _cylinder(lower, "FestivalHappiWaist", 0.215, 0.20, 0.17, Vector3(0, 1.105, 0.025), indigo)
 	waist.scale.z = 0.64
-	var skirt := _cylinder(coat, "FestivalHappiSkirt", 0.20, 0.235, 0.22, Vector3(0, 0.91, 0.02), indigo)
+	var skirt := _cylinder(lower, "FestivalHappiSkirt", 0.20, 0.235, 0.22 + hem_drop, Vector3(0, 0.91 - hem_drop * 0.5, 0.02), indigo)
 	skirt.scale.z = 0.66
-	var hem := _cylinder(coat, "FestivalHappiHem", 0.235, 0.24, 0.04, Vector3(0, 0.80, 0.02), gold)
+	var hem := _cylinder(lower, "FestivalHappiHem", 0.235, 0.24, 0.04, Vector3(0, 0.80 - hem_drop, 0.02), gold)
 	hem.scale.z = 0.66
 	# Left-over-right front wrap + a V collar that WRAPS the neck:
 	# an ivory ring around the neck base plus two diagonal bands
@@ -304,12 +345,14 @@ static func _build_male_glb(skeleton: Skeleton3D) -> void:
 		_cylinder(sleeve, "FestivalHappiSleeveLeft" if left else "FestivalHappiSleeveRight", 0.065, 0.072, 0.30, Vector3(-side * 0.198, 1.25, 0.015), indigo, Vector3(0, 0, rot_z), false)
 		_cylinder(sleeve, "FestivalHappiCuffLeft" if left else "FestivalHappiCuffRight", 0.074, 0.074, 0.035, Vector3(-side * 0.212, 1.101, 0.015), ivory, Vector3(0, 0, rot_z))
 	# Hachimaki: ivory band around the forehead + gold knot and tails
-	# at the back (-Z), on the head bone.
+	# at the back (-Z), on the head bone. Garment fix (2026-11-28):
+	# the band sat at eye level (y 1.605) and read as a ring across
+	# the eyes from the front — raised +0.03 onto the forehead.
 	var band := _attach(skeleton, "head")
-	_torus(band, "FestivalHachimaki", 0.088, 0.118, Vector3(0, 1.605, 0.03), ivory)
-	_box(band, "FestivalHachimakiKnot", Vector3(0.05, 0.04, 0.03), Vector3(0, 1.60, -0.085), gold)
-	_box(band, "FestivalHachimakiTailLeft", Vector3(0.025, 0.16, 0.01), Vector3(-0.02, 1.51, -0.095), ivory, Vector3(0.08, 0, 0.1))
-	_box(band, "FestivalHachimakiTailRight", Vector3(0.025, 0.16, 0.01), Vector3(0.02, 1.51, -0.095), ivory, Vector3(0.08, 0, -0.1))
+	_torus(band, "FestivalHachimaki", 0.088, 0.118, Vector3(0, 1.635, 0.03), ivory)
+	_box(band, "FestivalHachimakiKnot", Vector3(0.05, 0.04, 0.03), Vector3(0, 1.63, -0.085), gold)
+	_box(band, "FestivalHachimakiTailLeft", Vector3(0.025, 0.16, 0.01), Vector3(-0.02, 1.54, -0.095), ivory, Vector3(0.08, 0, 0.1))
+	_box(band, "FestivalHachimakiTailRight", Vector3(0.025, 0.16, 0.01), Vector3(0.02, 1.54, -0.095), ivory, Vector3(0.08, 0, -0.1))
 	# Dark indigo pants: thigh + shin tubes riding their own bones
 	# (GLB left is +X, hence -side for the positions). The thigh
 	# capsule is centred on the thigh segment's midpoint and sized
@@ -332,18 +375,29 @@ static func _build_male_glb(skeleton: Skeleton3D) -> void:
 		_geta(foot, "Left" if left2 else "Right", -side * 0.198, 0.015, 0.11, 0.27, wood, ivory)
 	# Seat: fills the crotch / inner-thigh gap between the two thigh
 	# tubes below the robe hem (neither tube covers x near 0). Rides
-	# the chest bone with the robe; same dark indigo, so a swinging
-	# thigh passing in front of it shows no seam.
-	_box(_attach(skeleton, "spine_03"), "FestivalPantsSeat", Vector3(0.16, 0.28, 0.22), Vector3(0, 0.64, 0.02), indigo_dark)
+	# spine_01 with the rest of the lower robe (was spine_03 — the
+	# inspect lean swung it back off the crotch, see the coat
+	# comment above); same dark indigo, so a swinging thigh passing
+	# in front of it shows no seam.
+	_box(lower, "FestivalPantsSeat", Vector3(0.16, 0.28, 0.22), Vector3(0, 0.64, 0.02), indigo_dark)
 
 # ------------------------------------------------------------------ female
 # GLB rest heights (baked female 1.601 m, loader scales to 1.68):
 # pelvis 0.826, spine_03 1.051, neck 1.346, head 1.451,
 # upperarm 1.263, lowerarm 1.092, thigh 0.815, calf 0.446, foot 0.068.
 
-static func _build_female_glb(skeleton: Skeleton3D) -> void:
-	var sakura := _mat(SAKURA)
-	var sakura_deep := _mat(SAKURA_DEEP)
+static func _build_female_glb(skeleton: Skeleton3D, variant := {}) -> void:
+	# Kimono variant (Phase 4): `variant` overrides the robe
+	# palette and drops the hem — an empty variant is the festival
+	# yukata exactly as before.
+	var robe_color: Color = variant.get("robe", SAKURA)
+	var robe_deep_color: Color = variant.get("robe_deep", SAKURA_DEEP)
+	var accent_color: Color = variant.get("accent", SAKURA_DEEP)
+	var hem_drop := float(variant.get("hem_drop", 0.0))
+	var hem_bottom := 0.52 - hem_drop
+	var sakura := _mat(robe_color)
+	var sakura_deep := _mat(robe_deep_color)
+	var accent := _mat(accent_color)
 	var indigo := _mat(INDIGO)
 	var ivory := _mat(IVORY)
 	var gold := _mat(GOLD, 0.5)
@@ -355,36 +409,60 @@ static func _build_female_glb(skeleton: Skeleton3D) -> void:
 	# z 0.158 (measured), so the waist front cannot shrink — the
 	# depth taper comes from the back pulling in plus a forward
 	# shift (cz) at the waist: chest depth 0.374 -> waist 0.258
-	# (0.69x) -> hem flare 0.353. Per-segment scale.z steps down
-	# gradually (0.85 / 0.76 / 0.68 / 0.72) so the side silhouette
-	# curves in at the waist instead of stepping.
+	# (0.69x) -> hem flare 0.456. Per-segment scale.z steps down
+	# gradually (0.85 / 0.76 / 0.68); the skirt is 0.80, flaring
+	# in depth as well as width so the strafe thigh swing clears
+	# it (see the skirt comment below).
 	var robe_parent := _attach(skeleton, "spine_03")
+	# Garment fix (2026-11-28): the waist, skirt, hem and skirt
+	# blossoms ride spine_01 (the hips), NOT spine_03. The inspect
+	# emote rotates spine_03 +0.18, so every point BELOW its pivot
+	# used to swing BACKWARD away from the pelvis, opening the
+	# whole skirt front to bare thighs while the obi (spine_01)
+	# stayed put (probe: skirt front +0.20 m back vs thighs).
+	# On spine_01 nothing in the inspect moves them relative to
+	# the pelvis, so the gap cannot open — same fix as the male
+	# happi's lower segments.
+	var hips := _attach(skeleton, "spine_01")
 	var robe := _cylinder(robe_parent, "FestivalYukata", 0.22, 0.21, 0.12, Vector3(0, 1.32, 0.0), sakura)
 	robe.scale.z = 0.85
 	var mid := _cylinder(robe_parent, "FestivalYukataMid", 0.21, 0.195, 0.18, Vector3(0, 1.17, 0.015), sakura)
 	mid.scale.z = 0.76
-	var waist := _cylinder(robe_parent, "FestivalYukataWaist", 0.195, 0.19, 0.16, Vector3(0, 1.00, 0.03), sakura)
+	var waist := _cylinder(hips, "FestivalYukataWaist", 0.195, 0.19, 0.16, Vector3(0, 1.00, 0.03), sakura)
 	waist.scale.z = 0.68
-	var yukata_skirt := _cylinder(robe_parent, "FestivalYukataSkirt", 0.19, 0.24, 0.40, Vector3(0, 0.72, 0.02), sakura)
-	yukata_skirt.scale.z = 0.72
-	var hem := _cylinder(robe_parent, "FestivalYukataHem", 0.24, 0.245, 0.03, Vector3(0, 0.52, 0.02), sakura_deep)
-	hem.scale.z = 0.72
+	# Skirt flare (garment fix 2026-11-28): the strafe_left stride
+	# swings the forward thigh out past the old 0.24 m hem (probe:
+	# at seek 0.25 the thigh surface sits ~0.03 m radially past
+	# the skirt cone at y 0.55-0.65, two bare strips through the
+	# pink front). Bottom radius 0.24 -> 0.28 and scale.z 0.72 ->
+	# 0.80 push the cone's front out ~0.03 m at thigh height while
+	# the waist pinch (top radius 0.19) is untouched. Walk and
+	# run were already clear; the wider hem keeps them clear.
+	var yukata_skirt := _cylinder(hips, "FestivalYukataSkirt", 0.19, 0.28, 0.40 + hem_drop, Vector3(0, 0.72 - hem_drop * 0.5, 0.02), sakura)
+	yukata_skirt.scale.z = 0.80
+	var hem := _cylinder(hips, "FestivalYukataHem", 0.28, 0.285, 0.03, Vector3(0, hem_bottom, 0.02), sakura_deep)
+	hem.scale.z = 0.80
 	# Ivory under-robe peeking above the bodice neckline, and a V
 	# collar that WRAPS the neck: an ivory ring at the neck base
 	# plus two diagonal bands meeting at the neck and spreading
 	# down the chest. The bands tilt back to follow the robe taper
 	# and sit just proud of the bodice front (front z 0.173 at
-	# y 1.24, so the bands sit at 0.178).
-	_cylinder(robe_parent, "FestivalYukataUnder", 0.19, 0.185, 0.10, Vector3(0, 1.39, 0.0), ivory).scale.z = 0.85
+	# y 1.24, so the bands sit at 0.178). Garment fix (2026-11-28):
+	# the under-robe sat high across the lower face/neck (top
+	# 1.44) — lowered 0.02 so it peeks, not crowds, the chin.
+	_cylinder(robe_parent, "FestivalYukataUnder", 0.19, 0.185, 0.10, Vector3(0, 1.37, 0.0), ivory).scale.z = 0.85
 	_torus(robe_parent, "FestivalYukataCollarRing", 0.065, 0.095, Vector3(0, 1.36, 0.0), ivory)
 	_box(robe_parent, "FestivalYukataCollarLeft", Vector3(0.045, 0.30, 0.02), Vector3(-0.04, 1.24, 0.178), ivory, Vector3(0.10, 0, -0.33))
 	_box(robe_parent, "FestivalYukataCollarRight", Vector3(0.045, 0.30, 0.02), Vector3(0.04, 1.24, 0.178), ivory, Vector3(0.10, 0, 0.33))
 	# Blossoms on the robe cone (front +Z, back -Z). The skirt now
-	# spans y 0.92 -> 0.52 (r 0.19 -> 0.24, z 0.72, centre +0.02).
-	_robe_flower(robe_parent, "FestivalYukataFlowerFront", 0.75, 0.0, 0.19, 0.24, 0.92, 0.52, 0.72, ivory, 0.02)
-	_robe_flower(robe_parent, "FestivalYukataFlowerLeft", 0.85, -0.7, 0.19, 0.24, 0.92, 0.52, 0.72, sakura_deep, 0.02)
-	_robe_flower(robe_parent, "FestivalYukataFlowerRight", 0.72, 0.7, 0.19, 0.24, 0.92, 0.52, 0.72, sakura_deep, 0.02)
-	_robe_flower(robe_parent, "FestivalYukataFlowerBack", 0.80, PI, 0.19, 0.24, 0.92, 0.52, 0.72, ivory, 0.02)
+	# spans y 0.92 -> hem_bottom (r 0.19 -> 0.28, z 0.80, centre +0.02).
+	# The blossoms ride the spine_01 attach with the skirt, and
+	# their radii / z squash track the widened flare — otherwise
+	# the cone would swallow them.
+	_robe_flower(hips, "FestivalYukataFlowerFront", 0.75, 0.0, 0.19, 0.28, 0.92, hem_bottom, 0.80, ivory, 0.02)
+	_robe_flower(hips, "FestivalYukataFlowerLeft", 0.85, -0.7, 0.19, 0.28, 0.92, hem_bottom, 0.80, accent, 0.02)
+	_robe_flower(hips, "FestivalYukataFlowerRight", 0.72, 0.7, 0.19, 0.28, 0.92, hem_bottom, 0.80, accent, 0.02)
+	_robe_flower(hips, "FestivalYukataFlowerBack", 0.80, PI, 0.19, 0.28, 0.92, hem_bottom, 0.80, ivory, 0.02)
 	# Indigo obi that CINCHES the waist: radius 0.205, narrower
 	# than the bust (0.22) above it and the skirt flare (0.24)
 	# below it, so the waist reads pinched, not banded on. Its

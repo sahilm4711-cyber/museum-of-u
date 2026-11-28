@@ -187,6 +187,15 @@ func _rebuild() -> void:
 	# the plan rooms; grow the bounds so its map button stays on-screen.
 	var gate_global := _global_point(_wing, Vector2(0, -8))
 	_bounds = _bounds.merge(Rect2(gate_global - Vector2(4, 4), Vector2(8, 8)))
+	# Phase 5 — the special-rooms annex (walkway + six rooms, local
+	# x -24..24, z -72..0); grow the bounds so the new buttons stay
+	# on-panel. Converted through _global_point so odd (mirrored)
+	# wings land on the right side, like the gate merge above.
+	var annex_a := _global_point(_wing, Vector2(-24, -72))
+	var annex_b := _global_point(_wing, Vector2(24, 0))
+	var annex_lo := Vector2(minf(annex_a.x, annex_b.x), minf(annex_a.y, annex_b.y))
+	var annex_hi := Vector2(maxf(annex_a.x, annex_b.x), maxf(annex_a.y, annex_b.y))
+	_bounds = _bounds.merge(Rect2(annex_lo, annex_hi - annex_lo))
 	var current_room := -1
 	if is_instance_valid(_player) and _manager.world_to_chunk_coords(_player.global_position).y == _wing:
 		var wing_node: Node3D = _manager.active_chunks_snapshot().get(Vector2i(0, _wing))
@@ -229,6 +238,15 @@ func _rebuild() -> void:
 		{"name": "Traditions", "at": Vector2(5, 33), "target": Vector3(5, 0.04, 33)},
 		{"name": "Enchanted Garden", "at": Vector2(-20, 36), "target": Vector3(-20, 0.04, 36)},
 		{"name": "Celestial Realm", "at": Vector2(8, -10), "target": Vector3(8, 0.04, -10)},
+		# Phase 5 — the six special environments (south annex off the
+		# Eternal Gate): clear-floor targets at y 0.04, gold buttons
+		# like the other special destinations.
+		{"name": "Sakura Tunnel", "at": Vector2(0, -22), "target": Vector3(0, 0.04, -22)},
+		{"name": "Mirror Room", "at": Vector2(-13, -38), "target": Vector3(-13, 0.04, -38)},
+		{"name": "Underwater", "at": Vector2(-13, -52), "target": Vector3(-13, 0.04, -52)},
+		{"name": "Secret Library", "at": Vector2(13, -38), "target": Vector3(13, 0.04, -38)},
+		{"name": "Festival Realm", "at": Vector2(13, -52), "target": Vector3(13, 0.04, -52)},
+		{"name": "Mountain View", "at": Vector2(0, -64), "target": Vector3(0, 0.04, -64)},
 	]:
 		var gpos: Vector2 = _global_point(_wing, dest.at)
 		var spos := _to_screen(gpos)

@@ -759,7 +759,7 @@ func install_tv_room() -> void:
 	# Large central screen on the east wall, facing west into the room.
 	# Same TV code, scaled 1.5x: 2.4 m x 1.35 m of screen.
 	var main := TV.new()
-	main.setup("TV Room Main Screen", room_name, "res://videos/video_20260408_150359.ogv", Vector3(rect.end.x - 0.12, 1.6, cz), -PI / 2)
+	main.setup("TV Room Main Screen", room_name, "", Vector3(rect.end.x - 0.12, 1.6, cz), -PI / 2)
 	main.scale = Vector3(1.5, 1.5, 1.5)
 	wing.add_child(main)
 	var wall_tvs := [
@@ -1047,6 +1047,11 @@ func build(index: int, seed_value: int, sun_direction: Vector3) -> Node3D:
 	# ENABLED flag; installed last so it layers onto the theme +
 	# atrium without disturbing them.
 	preload("res://scripts/museum/realms.gd").install(wing, plan)
+	# Phase 5 — the six special environments (south annex off the
+	# Eternal Gate: sakura tunnel, mirror room, underwater room,
+	# secret library, festival realm, mountain room). Gated by its
+	# own ENABLED flag; installed after the realms.
+	preload("res://scripts/museum/special_rooms.gd").install(wing, plan)
 	wing.set_meta("geometry",geometry); wing.set_meta("plan",plan); wing.set_meta("photo_slots",slots)
 	wing.set_meta("layout_variant",plan.variant)
 	wing.set_meta("window_count",plan.windows.size())

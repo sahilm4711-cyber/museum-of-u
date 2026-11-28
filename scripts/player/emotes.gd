@@ -34,7 +34,11 @@ const SIT_DROP := 0.42
 const SIT_LEAN := 0.08
 const PHOTO_ARM_X := 1.75
 const PHOTO_LEAN := 0.05
-const INSPECT_LEAN := 0.18
+## Garment fix (2026-11-28): NEGATIVE — the avatar faces -Z in
+## world space, so a positive rotation.x pitched the chest BACKWARD
+## (same sign bug as the GLB driver's INSPECT_LEAN, probe-verified
+## there). -0.18 leans the whole avatar TOWARD the painting.
+const INSPECT_LEAN := -0.18
 const INSPECT_DROP := 0.05
 const INSPECT_ARM_X := 0.1
 

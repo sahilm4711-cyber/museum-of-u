@@ -419,6 +419,9 @@ func toggle_teleport_map() -> void:
 ## Swap the visible character mid-visit (from the HUD CHARACTER button):
 ## rebuild the player avatar as the chosen gender and keep the current
 ## view mode (whole character in TPP, head/hair hidden in FPP).
+## Rebuilding is also how a changed "character.outfit" setting
+## applies: pick the same character again here and the new outfit
+## is dressed (there is no live re-dress of the current avatar).
 ## A frame held in hand goes back to its wall slot first, so it is not
 ## lost with the old avatar.
 func switch_character(gender: String) -> void:
@@ -914,7 +917,10 @@ func _physics_process(delta: float) -> void:
 	# driven by _glb instead (the walk cycle and pivot emotes no-op for
 	# them, so they are skipped here).
 	if GlbCharacter.is_glb_avatar(avatar):
-		_glb.step(avatar, delta, planar_speed, walking, _is_crouching, wants_sprint, is_on_floor())
+		# input_dir is already local space (x = strafe right, y = +1
+		# back / -1 forward), so the driver can pick the strafe /
+		# walk-back clips from it; forward stays walk / run as before.
+		_glb.step(avatar, delta, planar_speed, walking, _is_crouching, wants_sprint, is_on_floor(), input_dir)
 		if _glb.inspect_finished():
 			_facing_yaw = avatar.rotation.y
 	else:
