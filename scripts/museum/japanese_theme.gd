@@ -150,6 +150,50 @@ func _build() -> void:
 	_tatami()
 	_reception()
 	_bonsai()
+	_clamp_piece_sizes()
+
+## Safety net (Phase 2): no theme piece may ever render giant. Every
+## Phase 1 model measures correctly at its coded scale, but a bad
+## .import or a re-export surprise on another machine must never fill
+## a room with a 10 m model again — clamp any piece whose world size
+## exceeds MAX_PIECE_SIZE down to it and warn, instead of trusting
+## the authored scale blindly.
+const MAX_PIECE_SIZE := 5.0
+func _clamp_piece_sizes() -> void:
+	for child in get_children():
+		if not child is Node3D:
+			continue
+		var node := child as Node3D
+		var box := AABB()
+		var first := true
+		for mi in node.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null:
+				continue
+			# Local-space AABB of this mesh inside the piece node:
+			# walk up from the mesh to the piece, accumulating transforms.
+			# (Node3D has no get_relative_transform() in Godot 4.7.)
+			var t := Transform3D.IDENTITY
+			var n: Node = mi
+			while n != node and n != null:
+				if n is Node3D:
+					t = (n as Node3D).transform * t
+				n = n.get_parent()
+			if n != node:
+				continue
+			var wa: AABB = t * mi.get_aabb()
+			if first:
+				box = wa
+				first = false
+			else:
+				box = box.merge(wa)
+		if first:
+			continue
+		var world_size := box.size * node.scale
+		var m := maxf(maxf(world_size.x, world_size.y), world_size.z)
+		if m > MAX_PIECE_SIZE:
+			var f := MAX_PIECE_SIZE / m
+			push_warning("JapaneseTheme: clamping oversized piece %s (%.1f m -> %.1f m)" % [node.name, m, MAX_PIECE_SIZE])
+			node.scale *= f
 
 func _room(id: int) -> Dictionary:
 	for room in _plan.rooms:

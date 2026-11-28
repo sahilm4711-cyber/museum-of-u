@@ -426,3 +426,86 @@ The `--import` step matters: it imports the new GLBs and extracts
 their embedded textures into `assets/models/japanese/` and
 `assets/models/animals/` (generated files — do not hand-add them).
 Then playtest the list in §7 and report what looks wrong.
+
+## 10. Phase 2 — render-fault fixes + Eternal Gate + Heart of Sakura
+
+### 10.1 What the playtest showed, and what was done
+Pro's first Phase 1 playtest (2026-11-28) showed a giant pale-green
+mass at the entrance, a brown wall slab across the room, and a washed-out
+white floor. Headless measurement + a real llvmpipe render in the exact
+default seed (1930) prove every Phase 1 GLB is correctly scaled and the
+entrance renders correctly in the editor — the faults do not reproduce
+there, so they are specific to the exported build on Kali. Fixed by
+hardening, not by deleting pieces: exposure toned down (sun 1.28→1.05,
+ambient 0.30→0.22, sky panorama 0.62→0.50, tonemap 1.02→0.95, PBR
+daylight-pool emission 0.76→0.55); the duck's origin bug fixed (node y
+0.17→0.55, feet now at the water line); and a runtime safety net —
+`JapaneseTheme._clamp_piece_sizes()` scales any theme piece over 5 m
+down to 5 m with a warning, so a bad .import can never fill a room
+again. New regression test `tests/test_phase2.gd` asserts all of this
+by numbers (piece sizes, walkway clear, floor texture mid-brown,
+exposure values, duck floats, gate + atrium exist, teleport map
+destinations). See MANIFEST.md for the full diagnosis.
+
+### 10.2 Eternal Gate + Heart of Sakura (no new models)
+No new GLB/texture was downloaded for Phase 2. Everything reuses the
+licence-clean Phase 1 assets (cherry-tree-konta-johanna GLB,
+japanese-stone-lamp-flopsi GLB) or is GDScript-built, so §4's credit
+lines are unchanged and no new credits are needed. The gate
+(`scripts/museum/eternal_gate.gd`) and the atrium
+(`scripts/museum/sakura_atrium.gd`) are installed by
+`gallery_builder.build()` after the theme; the teleport map
+(`scripts/museum/teleport_map.gd`) gains "Eternal Gate" and "Heart of
+Sakura" destinations. No re-keying, no networking (private two-person
+rule). Full file list + Kali steps: MANIFEST.md.
+
+### 10.3 New honest limits (Phase 2, Pro must playtest)
+- The giant-green-mass fault did not reproduce headless — the clamp +
+  exposure fixes are verified by numbers only; confirm on Kali.
+- The atrium tree is GDScript-built (primitives, not a sculpted mesh).
+- Gate/atrium sightlines (mountains, floating islands, bridge view
+  down at the pond) were not visually verified headless.
+- The duck float height is now 0.55 (feet at the water line) — check
+  it sits in the water, not hovering above it.
+
+### 10.4 Six sources Pro sent 2026-11-28 (learned + applied)
+Full notes: `~/workspace/custom-skills/phase2_sources_learned/SKILL.md`.
+Reference copies under `~/workspace/*-source/` (never edited, never shipped).
+- **building_tools** (ranjian0, MIT) — parameter-driven buildings
+  (walls/floors/roofs/stairs from numbers). Applied: the gate torii,
+  stairs and platform and the atrium staircase/bridge are built from
+  parameters, not hand-placed meshes.
+- **golden-temple** (Leonxlnx, MIT) — a Japanese temple built entirely
+  in code + golden-hour lighting. Applied: the celestial temple
+  pavilion (`scripts/museum/celestial_temple.gd`) uses its roof rise
+  profile P(d) (gentle at the eave, steeper at the ridge) and its sori
+  warp (upturned eave corners), and its golden-hour sun colour
+  (1.0, 0.70, 0.43) as a local warm light. The museum's global sun was
+  NOT re-coloured. Not ported: three.js, 24M-triangle density, GLSL
+  materials, offline rendering.
+- **threejs-architecture-effects** (lhlGitHub, MIT) — self-assembling
+  architecture: one progress value drives components in structural
+  order. Applied (restrained): the atrium crystals + lanterns and the
+  gate islands rise/slide into place the first time the player comes
+  within range. No alpha-fading, no whole-storey scaling. Not taken: a
+  full brick-by-brick construction sequence (would block the walkway
+  and fight chunk-loading).
+- **threejs-procedural-animals** (majidmanzarpour, MIT) — animals from
+  SDFs, auto-rigged, IK gaits. Applied: the body-plan technique only —
+  GDScript birds (`scripts/museum/garden_birds.gd`): a crane by the
+  pond + two songbirds, ellipsoid bodies, wings on shoulder pivots,
+  sinusoidal flap. Not ported: SDF meshing, dual-quaternion skinning,
+  IK (Godot has none of these built in).
+- **insect-world** (xr843, MIT) — 63 procedural insects, wings on
+  pivots, hoverers beat their wings. Applied: the wing-as-pivot
+  pattern — a dragonfly (`scripts/museum/garden_insects.gd`) with fore
+  + hind wing pairs beating fast while it hovers/darts over the pond,
+  plus two pulsing fireflies. Not taken: the 63-species field guide,
+  life-cycle staging, a swarm.
+- **CGTrader free bird collection** (Model #2714959, 23 birds) —
+  licence checked on the model page 2026-11-28: "Royalty Free License
+  (no AI)". That licence allows use inside a game but does NOT allow
+  redistributing the raw model files, and this repo is public — so NO
+  CGTrader bird was downloaded or shipped. Clean alternative noted for
+  later: vinish.dev's 12 rigged birds are CC BY 4.0 (redistribution
+  allowed with credit) — not used in this run.

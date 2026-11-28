@@ -153,6 +153,13 @@ func _global_rect(wing: int, rect: Rect2) -> Rect2:
 		return Rect2(-rect.end.x, origin_z - rect.end.y, rect.size.x, rect.size.y)
 	return Rect2(rect.position.x, origin_z + rect.position.y, rect.size.x, rect.size.y)
 
+## Local (x, z) point -> global, mirroring odd wings like _global_rect.
+func _global_point(wing: int, point: Vector2) -> Vector2:
+	var origin_z := _wing_origin_z(wing)
+	if wing % 2 == 1:
+		return Vector2(-point.x, origin_z - point.y)
+	return Vector2(point.x, origin_z + point.y)
+
 func _to_screen(point: Vector2) -> Vector2:
 	return Vector2(
 		(point.x - _bounds.position.x) / _bounds.size.x * MAP_SIZE.x,
@@ -176,6 +183,10 @@ func _rebuild() -> void:
 			_bounds = global_rect if first else _bounds.merge(global_rect)
 			first = false
 	_bounds = _bounds.grow(3.0)
+	# Phase 2 — the Eternal Gate sits 8 m south of the front door, outside
+	# the plan rooms; grow the bounds so its map button stays on-screen.
+	var gate_global := _global_point(_wing, Vector2(0, -8))
+	_bounds = _bounds.merge(Rect2(gate_global - Vector2(4, 4), Vector2(8, 8)))
 	var current_room := -1
 	if is_instance_valid(_player) and _manager.world_to_chunk_coords(_player.global_position).y == _wing:
 		var wing_node: Node3D = _manager.active_chunks_snapshot().get(Vector2i(0, _wing))
@@ -204,6 +215,39 @@ func _rebuild() -> void:
 		var center := Vector3(rect.get_center().x, 0.04, rect.get_center().y)
 		button.pressed.connect(_teleport_to.bind(center))
 		_map_area.add_child(button)
+	# Phase 2 — named destinations that are not plan rooms: the Eternal
+	# Gate (on its platform, under the grand torii) and the Heart of
+	# Sakura (clear floor just north of the atrium pond, not in the
+	# water). Gold border marks them as special destinations.
+	for dest in [
+		{"name": "Eternal Gate", "at": Vector2(0, -8), "target": Vector3(0, 0.34, -8)},
+		{"name": "Heart of Sakura", "at": Vector2(-13, 28.5), "target": Vector3(-13, 0.04, 28.5)},
+	]:
+		var gpos: Vector2 = _global_point(_wing, dest.at)
+		var spos := _to_screen(gpos)
+		var special := Button.new()
+		special.text = str(dest.name)
+		special.clip_text = true
+		special.add_theme_font_size_override("font_size", 13)
+		special.position = spos - Vector2(60, 14)
+		special.size = Vector2(120, 28)
+		var snormal := StyleBoxFlat.new()
+		snormal.bg_color = Color(0.35, 0.27, 0.12)
+		snormal.set_border_width_all(1)
+		snormal.border_color = Color("e7bb67")
+		special.add_theme_stylebox_override("normal", snormal)
+		var shover := snormal.duplicate() as StyleBoxFlat
+		shover.bg_color = Color(0.45, 0.35, 0.18)
+		special.add_theme_stylebox_override("hover", shover)
+		# _teleport_to takes a world position; the gate target is on the
+		# platform (y 0.34) and the atrium target is on the floor.
+		var gtarget: Vector3 = dest.target
+		if _wing % 2 == 1:
+			gtarget = Vector3(-gtarget.x, gtarget.y, _wing_origin_z(_wing) - gtarget.z)
+		else:
+			gtarget = Vector3(gtarget.x, gtarget.y, _wing_origin_z(_wing) + gtarget.z)
+		special.pressed.connect(_teleport_to.bind(gtarget))
+		_map_area.add_child(special)
 	_map_area.move_child(_you_marker, _map_area.get_child_count() - 1)
 	_map_area.move_child(_you_label, _map_area.get_child_count() - 1)
 	if is_instance_valid(_player) and _manager.world_to_chunk_coords(_player.global_position).y == _wing:

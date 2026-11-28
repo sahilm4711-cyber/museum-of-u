@@ -14,7 +14,9 @@ func configure(environment: Environment, _settings: Dictionary={}) -> void:
 	sun.shadow_enabled = shadows
 	# Without shadow maps the sun reaches through solid walls. Keep a soft key
 	# for sculpture modeling and project the overhead openings onto the floors.
-	sun.light_energy = 1.28 if shadows else .34
+	# Phase 2: 1.28 -> 1.05 — the old value blew the wood floors out to
+	# white-grey in the middle of the room (see MANIFEST.md).
+	sun.light_energy = 1.05 if shadows else .34
 	for wing in get_parent().get_node("ChunkManager")._active_chunks.values():
 		for floor_material: ShaderMaterial in wing.get_meta("daylight_floors"):
 			floor_material.set_shader_parameter("shadowless", not shadows)

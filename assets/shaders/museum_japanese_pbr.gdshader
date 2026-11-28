@@ -59,6 +59,6 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = specular_amount;
 	if (shadowless && face_normal.y > 0.9) {
-		EMISSION = ALBEDO * vec3(1.0, 0.82, 0.61) * lantern_light(surface_position.xz) * 0.76;
+		EMISSION = ALBEDO * vec3(1.0, 0.82, 0.61) * lantern_light(surface_position.xz) * 0.55;
 	}
 }

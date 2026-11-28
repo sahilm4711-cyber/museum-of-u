@@ -82,7 +82,11 @@ static func _play_clip(animal: Node3D, wanted: String) -> String:
 func _spawn(_plan: RefCounted) -> void:
 	var pond_center := Vector3(-21.2, 0, 40.3)
 	_add_animal("Kingfisher", KINGFISHER_GLB, Vector3(-20.0, 0, 39.0), 4.0, pond_center, "idle", false)
-	_add_animal("Duck", DUCK_GLB, pond_center + Vector3(0, 0.17, 0), 0.001, pond_center, "idle", true)
+	# Duck floats on the pond: its authored origin sits ~0.25 m above its
+	# feet (geometry spans y -0.25..+0.22 at scale 0.001), so node y 0.17
+	# put its feet 0.08 m UNDER the floor. 0.55 puts the feet at the
+	# water line (~0.30) inside the 0.83 m pond basin. (Phase 2 fix.)
+	_add_animal("Duck", DUCK_GLB, pond_center + Vector3(0, 0.55, 0), 0.001, pond_center, "idle", true)
 	_add_animal("Frog", FROG_GLB, Vector3(-20.5, 0.20, 40.8), 4.0, pond_center, "idle", false)
 	_add_animal("Hare", HARE_GLB, Vector3(-17.0, 0, 39.5), 8.0, Vector3(-18, 0, 40.3), "idle", false)
 

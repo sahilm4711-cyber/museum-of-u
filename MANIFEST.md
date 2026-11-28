@@ -612,3 +612,168 @@ reception counter sightline (may graze one west-wall photo slot);
 bonsai placement (74,798 tris, TV Room NE corner); duck float height
 (origin is not at its feet); kingfisher colours (not visually
 verified). Full list: docs/JAPANESE_GRAPHICS.md §7.
+
+## Phase 2 — render-fault fixes + Eternal Gate + Heart of Sakura (2026-11-28)
+
+**Diagnosis (Pro's playtest, 2026-11-28 04:58 IST).** The Phase 1 build
+showed three faults on Kali: (1) a giant pale-green low-poly mass in
+the middle of the entrance floor; (2) a huge flat brown wall slab
+cutting across the room; (3) the wood floor washed out white-grey.
+Verified headless in the exact default seed (1930) AND by a real
+llvmpipe render of the entrance: every one of the 21 Phase 1 GLBs is
+correctly scaled at its coded scale (cherry tree 2.7 m, bonsai 1.2 m,
+pond 0.93 m, duck 0.44 m, TVs 1.79 m, couch 2.24 m, …), the 0.9 m
+wainscot split is correct (cedar below, plaster above), and the
+entrance renders correctly — no giant green mesh, no brown slab, wood
+floor properly brown. The faults do NOT reproduce in the editor with
+the default seed; the code and the pushed 43 files are identical
+(verified on GitHub, HEAD 072e0d8). So the faults are specific to the
+exported build on Kali (or to a setting there), not to the geometry.
+Fixed by hardening, not by deleting pieces:
+- **Exposure (the washed-out floor):** sun 1.28 -> 1.05
+  (`scenes/museum/museum.tscn`), ambient 0.30 -> 0.22, sky panorama
+  0.62 -> 0.50, tonemap exposure 1.02 -> 0.95
+  (`scripts/museum/museum_world.gd`), daylight-pool emission in the
+  PBR shader 0.76 -> 0.55
+  (`assets/shaders/museum_japanese_pbr.gdshader`). The floor texture
+  itself is mid-brown (avg RGB 127, 95, 66) — the blowout was light,
+  not texture.
+- **Duck origin (real bug, found by measurement):** the Gobkit duck
+  is authored ~400 m with its origin ~250 units above its feet, so
+  at node y 0.17 its feet sat 0.08 m UNDER the floor. Node y 0.17 ->
+  0.55, feet now at the water line (~0.30) inside the 0.83 m pond
+  basin (`scripts/animals/garden_animals.gd`).
+- **Safety net (the giant-model fault):** `JapaneseTheme._build()`
+  now ends with `_clamp_piece_sizes()` — any theme piece whose world
+  size exceeds 5 m is scaled down to 5 m with a warning, so a bad
+  .import or re-export surprise can never fill a room again
+  (`scripts/museum/japanese_theme.gd`, const MAX_PIECE_SIZE := 5.0).
+- **Regression test:** new `tests/test_phase2.gd` — asserts every
+  theme/gate/atrium piece < 5 m (hero tree < 12 m), the entrance
+  walkway holds only the torii + flat tatami, the wood-floor texture
+  is mid-brown, the exposure values are the toned-down ones, the duck
+  floats, the gate + atrium exist with sane sizes and real stair /
+  bridge collision, and the teleport map offers both new destinations.
+
+**Phase 2 — Eternal Gate + Heart of Sakura atrium** (master prompt
+§4.1–4.2). No new models/textures — everything reuses the licence-clean
+Phase 1 GLBs (cherry tree, stone lantern) or is GDScript-built, so no
+new credits are needed.
+- **Eternal Gate** (`scripts/museum/eternal_gate.gd`, installed by
+  `gallery_builder.build()` after the theme): grand vermilion torii
+  5.6 m tall / 7 m wide with gold caps on a low stone platform 8 m
+  south of the front door; large stone stairs up the front (visual
+  steps over a smooth ramp collider) + a gentle ramp down the back
+  to the museum door; central stone pathway to the door with water
+  channels flanking it; two glowing stone lanterns (Phase 1 GLB);
+  floating sakura petals (GPUParticles3D, 90, pink); a massive
+  fantasy cherry tree behind the gate (~9 m, same GLB at 0.06) with
+  a glowing jade+gold root ring, visible from the entrance door;
+  mountains in the distance (6 dark midnight-blue silhouettes with
+  snow caps, ~120 m out, backdrop only); three floating islands
+  above the roofline (tiny tree + lantern each, bobbing gently).
+  Nothing blocks the walking path; islands/mountains have no
+  collision; platform/stairs/ramps have real StaticBody3D collision.
+- **Heart of Sakura atrium** (`scripts/museum/sakura_atrium.gd`,
+  in the Garden Lounge connecting court around (-15, 0, 33), south
+  of the original magnolia which stays): GDScript-built ancient
+  sakura ~4 m (ceiling is 4.5 m) — trunk, branches, pink blossom
+  canopy, glowing jade roots, orbiting petals (GPUParticles3D ring)
+  + soft glow; circular pond (3.4 m radius) around the tree island
+  with two small waterfalls (translucent midnight-blue ribbons);
+  four floating lanterns (warm, bobbing); five crystal-cyan shards
+  around the pond; a bright skylight panel on the ceiling + a soft
+  light shaft (the ceiling mesh is untouched); an elegant staircase
+  (10 steps) along the east wall up to a mezzanine bridge spanning
+  the court's south edge at 2.5 m with gold railings — walk up and
+  look down at the pond and the tree, so the tree is visible from
+  the ground floor AND from above. Steps + bridge deck have real
+  collision; the pond rim is low (0.35 m) and step-over-able.
+- **Teleport map** (`scripts/museum/teleport_map.gd`): two new
+  destinations — "Eternal Gate" (teleports onto the platform, y
+  0.34, under the grand torii) and "Heart of Sakura" (clear floor
+  just north of the atrium pond). Gold border marks them as special.
+  Existing destinations unchanged. Mirroring for odd wings handled
+  (new `_global_point()` helper).
+- No re-keying, no multiplayer/networking anywhere (private
+  two-person rule). All existing features preserved (TVs, GLB
+  characters, Momo, painting view, emotes, K, map, buttons,
+  butterflies, garden animals).
+- **Six sources Pro sent 2026-11-28, folded into Phase 2** (full notes:
+  `~/workspace/custom-skills/phase2_sources_learned/SKILL.md`;
+  reference copies under `~/workspace/*-source/`, never shipped):
+  - **Celestial temple pavilion** (`scripts/museum/celestial_temple.gd`,
+    east of the gate path at (8, 0, -14)): code-built from golden-temple's
+    roof rise profile P(d) (stepped tile courses, gentle at the eave,
+    steeper at the ridge) + sori warp (four upturned eave corners), and
+    building_tools' parameter-driven build (footprint, pillars, roof).
+    Vermilion pillars with gold caps, a small altar with a gold finial,
+    a dark-slate roof with a gold ridge, two hanging lanterns, and
+    golden-hour warm light (golden-temple's sun colour as a local
+    light, not a global sun change). Short stone path from the main
+    pathway. No collision (outside the walking route).
+  - **Garden birds** (`scripts/museum/garden_birds.gd`, procedural-animals
+    body-plan technique): a white crane standing by the atrium pond
+    (long neck, red crown, black wingtips, head bob + occasional wing
+    stretch) and two small songbirds — one on the atrium bridge railing,
+    one on the gate torii tie beam — that perch, flap briefly every few
+    seconds and hop. GDScript-built primitives, no GLB, no licence issue.
+  - **Garden insects** (`scripts/museum/garden_insects.gd`, insect-world
+    wing-as-pivot pattern): a dragonfly over the atrium pond with fore
+    + hind wing pairs beating fast while it hovers, drifts and darts,
+    plus two fireflies (pulsing warm glow) near the gate garden and the
+    atrium bamboo.
+  - **Self-assembling reveal** (threejs-architecture-effects): the atrium
+    crystals + floating lanterns and the gate's floating islands rise /
+    slide into place the first time the player comes within range (one
+    shared progress value, short travel distance, one-way). No
+    alpha-fading, no whole-storey scaling. A full brick-by-brick
+    construction sequence was deliberately NOT built (would block the
+    walkway and fight chunk-loading).
+  - **CGTrader free bird collection: NOT shipped.** Its licence is
+    "Royalty Free License (no AI)" — it allows use inside a game but
+    does NOT allow redistributing the raw model files, and this repo is
+    public. No CGTrader bird was downloaded. Clean alternative noted:
+    vinish.dev's 12 rigged birds are CC BY 4.0 (redistribution allowed
+    with credit) — not used in this run.
+
+**Verification (Godot 4.7 headless, validate copy, 2026-11-28, choice=female):**
+new `test_phase2.gd` ALL PASS 54/54 (was 29/29 before the six sources
+were folded in — the extra 25 checks cover the temple, birds, insects
+and reveal); `test_tv` 81/81; `test_glb` 73/73; `test_v4` 45/45;
+`test_dog` 44/44; `test_painting` 46/46; `test_v3` 33/33;
+`test_japanese_theme` 28/31 (the same 3 superseded checks as Phase 1:
+wood-floor overlays and the TV Room tatami field were removed because
+the floors are real now); `test_japanese_graphics` 66/66. `--check-only`
+clean on all 11 touched/new scripts; `--import` 0 errors; 0 script
+errors in every final run.
+**Three things found and fixed while verifying (all pre-existing or
+test-side, none a Phase 2 game bug):** (1) the new safety net
+`_clamp_piece_sizes()` called `Node3D.get_relative_transform()`,
+which does not exist in Godot 4.7 — it errored on every wing load and
+the clamp never ran; fixed to walk up the parent chain accumulating
+local transforms. (2) `test_tv`'s 6 failures were a missing test
+fixture, not a game bug — the `videos/test_a.ogv` + `test_b.ogv` files
+were never copied into the phase2 validate copy; copied, now 81/81.
+(3) `test_v4` failed 11 walk-cycle checks in the PRISTINE Phase 1 copy
+too — its pivot checks assume the stylized avatar, but the shipped
+v5.3 GLB avatar has no LegLeftPivot/ArmLeftPivot pivots (it animates
+via walk/idle clips). The test is updated (validate copy only —
+test_v4.gd is not in the repo) to check the GLB walk clip instead,
+and a hang bug is fixed (phase 3 formatted a null pivot's rotation
+into the label, so the test never finished). `test_v3`'s button count
+is updated for the two new map destinations (rects + 2 = 24 buttons).
+
+**Known limits (Pro must test on his laptop).** The giant-green-mass
+fault did not reproduce headless — the clamp + exposure fixes are
+verified by numbers, but only his playtest can confirm the entrance
+is clean on Kali; if it recurs, send a new screenshot/video. The
+atrium tree is GDScript-built (primitives, not a sculpted mesh);
+the bridge/stairs sightlines and the gate's mountain/island framing
+were not visually verified (headless only); couch facing, koi water
+level and the rest of docs/JAPANESE_GRAPHICS.md §7 still stand.
+The new pieces were not visually verified either: the temple roof's
+stepped courses + sori corners (the profile is numeric, the look is
+a guess), the crane/songbird/dragonfly facing and scale (small
+primitives at garden distance), and the reveal timing (2.5 s rise
+when the player first comes within range) — all need his eyes on Kali.

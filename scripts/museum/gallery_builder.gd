@@ -936,6 +936,20 @@ func build(index: int, seed_value: int, sun_direction: Vector3) -> Node3D:
 	JapaneseTheme.apply(wing, plan, self)
 	Butterflies.install(wing, plan)
 	GardenAnimals.install(wing, plan)
+	# Phase 2 — Eternal Gate (outside the front door) + Heart of Sakura
+	# atrium (the Garden Lounge court). Both gated by their own ENABLED
+	# flag and installed after the theme so they can build on it.
+	preload("res://scripts/museum/eternal_gate.gd").install(wing, plan)
+	preload("res://scripts/museum/sakura_atrium.gd").install(wing, plan)
+	# Phase 2 (sources Pro sent 2026-11-28): the celestial temple
+	# pavilion by the gate (golden-temple roof profile + building_tools
+	# parameters), GDScript garden birds (procedural-animals body plan)
+	# and garden insects (insect-world wing pivots). All gated by their
+	# own ENABLED flag; the CGTrader bird collection was checked and is
+	# NOT shipped (Royalty Free, not CC0/CC-BY — see SKILL.md).
+	preload("res://scripts/museum/celestial_temple.gd").install(wing, plan)
+	preload("res://scripts/museum/garden_birds.gd").install(wing, plan)
+	preload("res://scripts/museum/garden_insects.gd").install(wing, plan)
 	wing.set_meta("geometry",geometry); wing.set_meta("plan",plan); wing.set_meta("photo_slots",slots)
 	wing.set_meta("layout_variant",plan.variant)
 	wing.set_meta("window_count",plan.windows.size())

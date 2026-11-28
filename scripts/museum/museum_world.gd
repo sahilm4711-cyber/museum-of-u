@@ -11,7 +11,7 @@ func _enter_tree() -> void:
 	environment.background_mode=Environment.BG_SKY
 	var panorama:=PanoramaSkyMaterial.new()
 	panorama.panorama=preload("res://assets/textures/museum/autumn_park_4k.hdr")
-	panorama.energy_multiplier = .62
+	panorama.energy_multiplier = .50
 	var sky:=Sky.new(); sky.sky_material=panorama
 	environment.sky=sky
 	# Align the park panorama's afternoon sun with the directional light.
@@ -20,10 +20,10 @@ func _enter_tree() -> void:
 	# old cool blue-grey ("e4e9f3") fought the warm Japanese palette.
 	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color=Color("f2e6d2")
-	environment.ambient_light_energy=.30
+	environment.ambient_light_energy=.22
 	environment.ambient_light_sky_contribution = 0.0
 	environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure=1.02
+	environment.tonemap_exposure=0.95
 	environment.ssao_enabled=true; environment.ssao_radius=.65; environment.ssao_intensity=1.2
 	environment.ssao_light_affect=.2
 	$WorldEnvironment.environment=environment
