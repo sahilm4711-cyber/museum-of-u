@@ -19,6 +19,15 @@ extends SceneTree
 ##  (g) the walk / run / idle clips are still there (no re-keying) and
 ##      the avatar still routes to the GLB driver;
 ##  (h) the happi is indigo and the yukata is sakura pink.
+##  (j) FIT (2026-11-28 rebuild): the garments taper with the body
+##      (chest > waist < flared hem; obi narrower than bust and hips),
+##      sleeves are tapered cylinders with a wide cuff (female open),
+##      the collar has a ring wrapping the neck, and the obi bow is
+##      three-dimensional with hanging tails.
+##  (k) DEPTH + CUFF (2026-11-28 second pass): the waist tapers in
+##      DEPTH too (waist depth < 0.8x chest depth), the cuff opening
+##      is narrow (r <= 0.09, was 0.14), and the female yukata cuff
+##      + lower sleeve ride the lowerarm bone (split sleeve).
 ## Fallback path (built directly via _build_male / _build_female):
 ##  (i) the same Festival* pieces exist, old outfit names (Shoe*,
 ##      Torso, Dress, Sash, Belt) are gone, pivots + HandAnchor are
@@ -30,8 +39,12 @@ const GlbCharacter = preload("res://scripts/player/glb_character.gd")
 
 const MALE_PIECES := {
 	"FestivalHappi": "spine_03",
+	"FestivalHappiMid": "spine_03",
+	"FestivalHappiWaist": "spine_03",
+	"FestivalHappiSkirt": "spine_03",
 	"FestivalHappiHem": "spine_03",
 	"FestivalHappiWrap": "spine_03",
+	"FestivalHappiCollarRing": "spine_03",
 	"FestivalHappiCollarLeft": "spine_03",
 	"FestivalHappiCollarRight": "spine_03",
 	"FestivalHappiCrestLeft": "spine_03",
@@ -54,10 +67,19 @@ const MALE_PIECES := {
 	"FestivalPantsSeat": "spine_03",
 	"FestivalGetaLeft": "foot_l",
 	"FestivalGetaRight": "foot_r",
+	"FestivalGetaLeftToothFront": "foot_l",
+	"FestivalGetaLeftToothBack": "foot_l",
+	"FestivalGetaRightToothFront": "foot_r",
+	"FestivalGetaRightToothBack": "foot_r",
 }
 const FEMALE_PIECES := {
 	"FestivalYukata": "spine_03",
+	"FestivalYukataMid": "spine_03",
+	"FestivalYukataWaist": "spine_03",
+	"FestivalYukataSkirt": "spine_03",
+	"FestivalYukataHem": "spine_03",
 	"FestivalYukataUnder": "spine_03",
+	"FestivalYukataCollarRing": "spine_03",
 	"FestivalYukataCollarLeft": "spine_03",
 	"FestivalYukataCollarRight": "spine_03",
 	"FestivalYukataFlowerFront": "spine_03",
@@ -70,10 +92,14 @@ const FEMALE_PIECES := {
 	"FestivalObiBowLeft": "spine_01",
 	"FestivalObiBowRight": "spine_01",
 	"FestivalObiKnot": "spine_01",
+	"FestivalObiBowTailLeft": "spine_01",
+	"FestivalObiBowTailRight": "spine_01",
 	"FestivalYukataSleeveLeft": "upperarm_l",
 	"FestivalYukataSleeveRight": "upperarm_r",
-	"FestivalYukataCuffLeft": "upperarm_l",
-	"FestivalYukataCuffRight": "upperarm_r",
+	"FestivalYukataSleeveLowLeft": "lowerarm_l",
+	"FestivalYukataSleeveLowRight": "lowerarm_r",
+	"FestivalYukataCuffLeft": "lowerarm_l",
+	"FestivalYukataCuffRight": "lowerarm_r",
 	"FestivalKanzashiPin": "head",
 	"FestivalKanzashiPetal1": "head",
 	"FestivalKanzashiPetal2": "head",
@@ -83,12 +109,16 @@ const FEMALE_PIECES := {
 	"FestivalKanzashiCenter": "head",
 	"FestivalGetaLeft": "foot_l",
 	"FestivalGetaRight": "foot_r",
+	"FestivalGetaLeftToothFront": "foot_l",
+	"FestivalGetaLeftToothBack": "foot_l",
+	"FestivalGetaRightToothFront": "foot_r",
+	"FestivalGetaRightToothBack": "foot_r",
 }
 const MALE_CLOTH := ["Cloth_jacket", "Cloth_tshirt", "Cloth_jeans", "Cloth_shoes", "Cloth_briefs"]
 const FEMALE_CLOTH := ["Cloth_dress", "Cloth_shoes", "Cloth_bra", "Cloth_panties"]
 const FALLBACK_PIECES := {
-	"male": ["FestivalHappi", "FestivalHappiHem", "FestivalHappiCollarLeft", "FestivalHappiCollarRight", "FestivalHappiSleeveLeft", "FestivalHappiSleeveRight", "FestivalHachimaki", "FestivalHachimakiKnot", "FestivalGetaLeft", "FestivalGetaRight"],
-	"female": ["FestivalYukata", "FestivalYukataCollarLeft", "FestivalYukataCollarRight", "FestivalObi", "FestivalObiBowLeft", "FestivalObiBowRight", "FestivalYukataSleeveLeft", "FestivalYukataSleeveRight", "FestivalKanzashiPin", "FestivalKanzashiCenter", "FestivalGetaLeft", "FestivalGetaRight"],
+	"male": ["FestivalHappi", "FestivalHappiMid", "FestivalHappiWaist", "FestivalHappiSkirt", "FestivalHappiHem", "FestivalHappiCollarRing", "FestivalHappiCollarLeft", "FestivalHappiCollarRight", "FestivalHappiSleeveLeft", "FestivalHappiSleeveRight", "FestivalHachimaki", "FestivalHachimakiKnot", "FestivalGetaLeft", "FestivalGetaRight", "FestivalGetaLeftToothFront", "FestivalGetaRightToothFront"],
+	"female": ["FestivalYukata", "FestivalYukataMid", "FestivalYukataWaist", "FestivalYukataSkirt", "FestivalYukataHem", "FestivalYukataCollarRing", "FestivalYukataCollarLeft", "FestivalYukataCollarRight", "FestivalObi", "FestivalObiBowLeft", "FestivalObiBowRight", "FestivalObiBowTailLeft", "FestivalObiBowTailRight", "FestivalYukataSleeveLeft", "FestivalYukataSleeveRight", "FestivalKanzashiPin", "FestivalKanzashiCenter", "FestivalGetaLeft", "FestivalGetaRight", "FestivalGetaLeftToothFront", "FestivalGetaRightToothFront"],
 }
 const FALLBACK_GONE := ["ShoeLeft", "ShoeRight", "Torso", "Dress", "Sash", "Belt", "ShirtFront", "HairClip"]
 
@@ -132,6 +162,93 @@ func _attached_bone(mesh_node: Node) -> String:
 			return (n as BoneAttachment3D).bone_name
 		n = n.get_parent()
 	return ""
+
+func _cyl_radii(mi: MeshInstance3D) -> Array:
+	if mi == null or not (mi.mesh is CylinderMesh):
+		return []
+	var c := mi.mesh as CylinderMesh
+	return [c.top_radius, c.bottom_radius]
+
+## (j) Fit checks (2026-11-28 rebuild — "made more accurately for
+## body"): the garments must TAPER with the body, not read as boxes.
+## Male happi: chest tapers shoulders->waist, waist narrower than
+## shoulders, skirt flares to the hem, sleeves are tapered cylinders
+## (wide cuff), collar ring wraps the neck. Female yukata: bodice
+## tapers, skirt flares, obi CINCHES (narrower than bust and hips),
+## sleeves are tapered cylinders with an open cuff, bow loops are
+## three-dimensional (not flat bands).
+func _check_fit_glb(gender: String, avatar: Node3D) -> void:
+	var robe_name := "FestivalHappi" if gender == "male" else "FestivalYukata"
+	var robe := avatar.find_child(robe_name, true, false) as MeshInstance3D
+	var radii := _cyl_radii(robe)
+	check(not radii.is_empty(), "%s fit: %s is a tapered cylinder" % [gender, robe_name])
+	if not radii.is_empty():
+		check(float(radii[0]) > float(radii[1]), "%s fit: %s tapers shoulders->waist (top %.3f > bottom %.3f)" % [gender, robe_name, float(radii[0]), float(radii[1])])
+	if gender == "male":
+		var waist := avatar.find_child("FestivalHappiWaist", true, false) as MeshInstance3D
+		var wr := _cyl_radii(waist)
+		if not wr.is_empty() and not radii.is_empty():
+			check(float(wr[1]) < float(radii[0]), "%s fit: waist narrower than shoulders (waist bottom %.3f < chest top %.3f)" % [gender, float(wr[1]), float(radii[0])])
+		var skirt := avatar.find_child("FestivalHappiSkirt", true, false) as MeshInstance3D
+		var sr := _cyl_radii(skirt)
+		if not sr.is_empty():
+			check(float(sr[1]) > float(sr[0]), "%s fit: happi skirt flares to the hem (bottom %.3f > top %.3f)" % [gender, float(sr[1]), float(sr[0])])
+		var sleeve := avatar.find_child("FestivalHappiSleeveLeft", true, false) as MeshInstance3D
+		check(sleeve != null and sleeve.mesh is CylinderMesh, "%s fit: happi sleeve is a cylinder, not a flat panel" % gender)
+		var svr := _cyl_radii(sleeve)
+		if not svr.is_empty():
+			check(float(svr[1]) > float(svr[0]), "%s fit: happi sleeve tapers to a wide cuff (bottom %.3f > top %.3f)" % [gender, float(svr[1]), float(svr[0])])
+		var ring := avatar.find_child("FestivalHappiCollarRing", true, false) as MeshInstance3D
+		check(ring != null and ring.mesh is TorusMesh, "%s fit: collar ring exists (wraps the neck)" % gender)
+		if ring != null and ring.mesh is TorusMesh:
+			check((ring.mesh as TorusMesh).outer_radius * 2.0 < 0.45, "%s fit: collar ring narrower than shoulders (dia %.3f < 0.45)" % [gender, (ring.mesh as TorusMesh).outer_radius * 2.0])
+		var cl := avatar.find_child("FestivalHappiCollarLeft", true, false) as MeshInstance3D
+		var cr := avatar.find_child("FestivalHappiCollarRight", true, false) as MeshInstance3D
+		if cl != null and cr != null:
+			check(signf(cl.position.x) != signf(cr.position.x), "%s fit: collar bands wrap both sides of the neck" % gender)
+	else:
+		var skirt := avatar.find_child("FestivalYukataSkirt", true, false) as MeshInstance3D
+		var sr := _cyl_radii(skirt)
+		if not sr.is_empty():
+			check(float(sr[1]) > float(sr[0]), "%s fit: yukata skirt flares to the knee (bottom %.3f > top %.3f)" % [gender, float(sr[1]), float(sr[0])])
+		var obi := avatar.find_child("FestivalObi", true, false) as MeshInstance3D
+		var obi_r := _cyl_radii(obi)
+		if not obi_r.is_empty() and not radii.is_empty() and not sr.is_empty():
+			check(float(obi_r[0]) < float(radii[0]), "%s fit: obi cinches vs bust (obi %.3f < bodice top %.3f)" % [gender, float(obi_r[0]), float(radii[0])])
+			check(float(obi_r[0]) < float(sr[1]), "%s fit: obi cinches vs hips (obi %.3f < skirt bottom %.3f)" % [gender, float(obi_r[0]), float(sr[1])])
+		var sleeve := avatar.find_child("FestivalYukataSleeveLeft", true, false) as MeshInstance3D
+		check(sleeve != null and sleeve.mesh is CylinderMesh, "%s fit: yukata sleeve is a cylinder, not a flat panel" % gender)
+		var svr := _cyl_radii(sleeve)
+		if not svr.is_empty():
+			check(float(svr[1]) > float(svr[0]), "%s fit: yukata sleeve tapers to a wide cuff (bottom %.3f > top %.3f)" % [gender, float(svr[1]), float(svr[0])])
+		if sleeve != null and sleeve.mesh is CylinderMesh:
+			check(not (sleeve.mesh as CylinderMesh).cap_bottom, "%s fit: yukata sleeve has a real open cuff" % gender)
+		var ring := avatar.find_child("FestivalYukataCollarRing", true, false) as MeshInstance3D
+		check(ring != null and ring.mesh is TorusMesh, "%s fit: collar ring exists (wraps the neck)" % gender)
+		if ring != null and ring.mesh is TorusMesh:
+			check((ring.mesh as TorusMesh).outer_radius * 2.0 < 0.39, "%s fit: collar ring narrower than shoulders (dia %.3f < 0.39)" % [gender, (ring.mesh as TorusMesh).outer_radius * 2.0])
+		var bow := avatar.find_child("FestivalObiBowLeft", true, false) as MeshInstance3D
+		check(bow != null and bow.mesh is BoxMesh and (bow.mesh as BoxMesh).size.z >= 0.05, "%s fit: obi bow loop is 3D, not a flat band" % gender)
+		var tail := avatar.find_child("FestivalObiBowTailLeft", true, false) as MeshInstance3D
+		check(tail != null and tail.visible, "%s fit: obi bow has hanging tails" % gender)
+	# (k) DEPTH taper (2026-11-28 second pass — the side view read
+	# as a box): garment depth at the waist is well under the
+	# chest depth, and the cuff opening is narrow (was r 0.14, a
+	# disc from the side). Depth = 2 * radius * scale.z.
+	var chest_depth := 0.0
+	var waist_depth := 0.0
+	if not radii.is_empty():
+		chest_depth = 2.0 * float(radii[0]) * robe.scale.z
+	var waist_name := "FestivalHappiWaist" if gender == "male" else "FestivalYukataWaist"
+	var waist_m := avatar.find_child(waist_name, true, false) as MeshInstance3D
+	var waist_r := _cyl_radii(waist_m)
+	if not waist_r.is_empty():
+		waist_depth = 2.0 * float(waist_r[1]) * waist_m.scale.z
+	check(chest_depth > 0.0 and waist_depth > 0.0 and waist_depth < 0.8 * chest_depth, "%s fit: waist depth %.3f < 0.8x chest depth %.3f (side view tapers)" % [gender, waist_depth, chest_depth])
+	var cuff_name := "FestivalHappiCuffLeft" if gender == "male" else "FestivalYukataCuffLeft"
+	var cuff := avatar.find_child(cuff_name, true, false) as MeshInstance3D
+	if cuff != null and cuff.mesh is CylinderMesh:
+		check((cuff.mesh as CylinderMesh).top_radius <= 0.09, "%s fit: cuff opening narrow (r %.3f <= 0.09, was 0.14)" % [gender, (cuff.mesh as CylinderMesh).top_radius])
 
 func _albedo(mi: MeshInstance3D) -> Color:
 	if mi.material_override is StandardMaterial3D:
@@ -202,6 +319,8 @@ func _check_glb(gender: String) -> void:
 			check(alb.r < 0.2 and alb.g < 0.25 and alb.b > 0.25, "%s: happi is indigo (albedo %s)" % [gender, str(alb)])
 		else:
 			check(alb.r > 0.9 and alb.g > 0.5 and alb.g < 0.75 and alb.b > 0.6, "%s: yukata is sakura pink (albedo %s)" % [gender, str(alb)])
+	# (j) fit: taper, cinch, sleeves, collar ring, 3D bow.
+	_check_fit_glb(gender, avatar)
 	avatar.queue_free()
 
 func _check_fallback(gender: String) -> void:
@@ -223,6 +342,11 @@ func _check_fallback(gender: String) -> void:
 	check(avatar.find_child("HandAnchor", true, false) != null, "%s fallback: HandAnchor intact" % gender)
 	var height := _world_aabb(avatar).size.y
 	check(absf(height - want_height) <= 0.02, "%s fallback: height %.2f m (want %.2f +- 0.02)" % [gender, height, want_height])
+	# (k) second pass: narrow cuff opening (was r 0.14, a disc).
+	var cuff_name := "FestivalHappiCuffLeft" if gender == "male" else "FestivalYukataCuffLeft"
+	var cuff := avatar.find_child(cuff_name, true, false) as MeshInstance3D
+	if cuff != null and cuff.mesh is CylinderMesh:
+		check((cuff.mesh as CylinderMesh).top_radius <= 0.09, "%s fallback: cuff opening narrow (r %.3f <= 0.09)" % [gender, (cuff.mesh as CylinderMesh).top_radius])
 	avatar.queue_free()
 
 func _process(_delta: float) -> bool:

@@ -735,3 +735,45 @@ Cloth_* meshes are hidden and rigid festival pieces ride the
 skeleton bones (BoneAttachment3D). The GDScript fallback
 characters wear the same festival clothes. Heights stay 1.78 /
 1.68 m, walk/run clips and emotes (G/X/R/I) still work.
+
+### 11.11 The big court fix (2026-11-28) — the true cause was the garden animals
+CORRECTION to §11.8: the court faults were NOT the coincident
+walls. The big-fix run proved the cause by elimination renders
++ standalone animal renders + a raycast grid: the Gobkit
+kingfisher / glass frog / hare GLBs (Phase 1 garden animals)
+have a skeleton/mesh scale mismatch — meshes 0.03-0.06 units,
+bones ~1.0-1.26 units out — so skinned vertices displace to
+the bone positions and the node's 4.0x/8.0x scale blows each
+animal into a 4-8 m coloured blob (brown boar = giant brown
+mass, green frog = pale-green boxes, dark kingfisher = dark
+mass). The raycast/AABB probes read static mesh vertices, not
+the skinned render, so they could not see it. The duck GLB
+does not have this fault (skeleton and mesh both in
+millimetres). Fix: the three animals rebuilt as GDScript
+primitives in scripts/animals/garden_animals.gd; duck stays
+GLB. Regression test tests/test_court_fix.gd (33 checks)
+guards the bug class. Exported-build before/after renders
+(same poses) show the brown mass and both green boxes GONE.
+The south wall (two coincident walls at z=42) is real and
+correct and needed no change.
+
+### 11.12 Festival clothes rework (2026-11-28) — made accurately for the body
+Pro's verdict on the Phase 3 fix clothes (playtest
+screenshots): "Change the clothes style this is worst for set
+up cloth made more accurately for body" — the Route 2 clothes
+read as cardboard boxes. First rework pass: front/back
+improved (3D obi bow, flared skirt, angled sleeves) but side
+views still read as a box with giant cuff discs. Second pass,
+measured from the live skeleton (arms hang 5-7 deg off
+vertical; old sleeves tilted 41-42 deg): robes rebuilt as 4
+graduated segments with per-segment depth taper (male waist
+depth 0.73x chest, female 0.69x) and forward shift; obi
+cinched with the bow re-seated on the obi back; sleeves hang
+vertically on the arm line with small cuffs (male r 0.074,
+female r 0.060); female sleeve split at the elbow so the
+forearm never pierces cloth in walk. Same garments mirrored
+on the GDScript fallback characters. Verified by renders
+(front/side/back idle + front walk, both characters, GLB +
+fallback): side views show a visible waist pinch and slim
+hanging sleeves, no disc. test_festival_clothes ALL PASS
+(556 checks).

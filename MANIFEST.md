@@ -1077,3 +1077,59 @@ What this run DOES deliver (all small, tested, in the zip):
   hide shell pieces by material. tests/test_phase3.gd gains
   Part 5 (south-wall face, photo-frame surface, waterfall,
   crystal, dome checks).
+
+## The big court fix (2026-11-28, Pro approved: "Yes, do the big court fix")
+CORRECTION to the section above: the court faults DID have a
+fix, and it was NOT the walls. The big-fix run proved the cause
+is a GLB skinning bug in the garden animals (see
+docs/JAPANESE_GRAPHICS.md §11.11): the Gobkit kingfisher /
+glass frog / hare GLBs have meshes 0.03-0.06 units but their
+skeletons' bones sit ~1.0-1.26 units out; when skinned, the
+vertices displace to the bone positions and the node's 4.0x/8.0x
+scale blows each animal into a 4-8 m coloured blob (brown =
+the giant brown mass, green frog = the pale-green boxes, dark
+kingfisher = the dark mass). The raycast/AABB probes could not
+see it — they read static mesh vertices, not the skinned
+render. The coincident walls at z=42 were a red herring: the
+south wall is real and correct, and no wall change was needed.
+- Fix: kingfisher / frog / hare rebuilt as GDScript primitives
+  in scripts/animals/garden_animals.gd; the duck stays a GLB
+  (skeleton and mesh both in millimetres, no fault). New
+  regression test tests/test_court_fix.gd (33 checks):
+  primitives-only for the three animals, no Skeleton3D on
+  them, skinning-consistency rule for any future GLB animal
+  (bones within ~3x of mesh bounds), every garden animal
+  subtree AABB < 1.5 m.
+- Verified by exported-build renders (before/after, same
+  poses): the brown mass and both green boxes are GONE in the
+  after renders (captures in the work copy, not the zip).
+  test_court_fix ALL PASS (33).
+- Festival clothes rework (Pro, 2026-11-28 14:00 IST:
+  "Change the clothes style this is worst for set up cloth
+  made more accurately for body"): the first Route 2 clothes
+  read as CARDBOARD BOXES in his playtest screenshots (flat
+  pink slab yukata, big dark-blue box happi, flat panel
+  sleeves, flat triangle collars, flat band obi). First rework
+  pass improved front/back (real 3D obi bow, flared skirt,
+  angled sleeves) but the side views still read as a box with
+  giant cuff discs. Second pass (measured from the live
+  skeleton: arms hang 5-7 deg off vertical; old sleeves tilted
+  41-42 deg): robes are now 4 graduated segments with
+  per-segment depth taper (male waist depth 0.73x chest,
+  female 0.69x) + forward shift, obi cinched (z 0.70, bow
+  re-seated on the obi back), sleeves hang vertically on the
+  arm line with small cuffs (male r 0.074, female r 0.060;
+  female sleeve split at the elbow so the forearm never
+  pierces cloth in walk). Same fix mirrored in the GDScript
+  fallback characters. Verified by renders (front/side/back
+  idle + front walk, both characters, GLB + fallback): the
+  side views now show a visible waist pinch and slim hanging
+  sleeves, no disc. test_festival_clothes ALL PASS (556
+  checks, incl. new depth-taper + cuff checks).
+- Zip: mou-courtfix.zip, diff vs mou-diag-work (Phase 3 + fix
+  state). Files: scripts/animals/garden_animals.gd,
+  scripts/player/festival_clothes.gd,
+  scripts/player/character_models.gd,
+  tests/test_festival_clothes.gd, tests/test_court_fix.gd
+  (new), MANIFEST.md, docs/JAPANESE_GRAPHICS.md.
+  Diagnostic-only scripts/renders stay in the work copy.
