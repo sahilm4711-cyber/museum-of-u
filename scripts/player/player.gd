@@ -14,6 +14,7 @@ const GlbCharacter = preload("res://scripts/player/glb_character.gd")
 const PaintingView = preload("res://scripts/player/painting_view.gd")
 const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
 const HudButtons = preload("res://scripts/player/hud_buttons.gd")
+const FpsCounter = preload("res://scripts/player/fps_counter.gd")
 @onready var game_input: InputRouter = get_node("/root/GameInput")
 
 
@@ -83,6 +84,7 @@ var vr: Node3D = null
 var avatar: Node3D = null
 var teleport_map: CanvasLayer = null
 var hud_buttons: Control = null
+var fps_counter: Control = null
 # Third-person (PUBG-style) camera: a boom behind the character. Default view.
 var third_person := true
 var tpp_arm: SpringArm3D = null
@@ -181,6 +183,11 @@ func _ready() -> void:
 	hud_buttons.name = "HudButtons"
 	get_node("UI").add_child(hud_buttons)
 	hud_buttons.setup(self)
+	# Tiny FPS readout (bottom-left). On automatically at the 120 FPS
+	# limit, or via Settings -> Display -> Show FPS counter; F9 toggles it.
+	fps_counter = FpsCounter.new()
+	fps_counter.name = "FpsCounter"
+	get_node("UI").add_child(fps_counter)
 	stamina = max_stamina
 	footstep_audio.bus = "Settings_footsteps"
 	game_input.device_changed.connect(_on_input_device_changed)
@@ -798,6 +805,13 @@ func _input(event: InputEvent) -> void:
 				mouse_sensitivity = GameSettings.value("player.camera.sensitivity") * float(SENSITIVITY_PRESETS[next_preset])
 			if hud_buttons != null and hud_buttons.has_method("show_toast"):
 				hud_buttons.show_toast("Mouse sensitivity: %s (%.1fx)" % [next_preset.capitalize(), float(SENSITIVITY_PRESETS[next_preset])])
+
+	# FPS counter toggle (F9): latches the bottom-left readout on/off
+	# for the session. It is also on automatically at the 120 FPS limit
+	# and via Settings -> Display -> Show FPS counter.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F9:
+		if fps_counter != null and fps_counter.has_method("toggle_via_key"):
+			fps_counter.toggle_via_key()
 
 func _physics_process(delta: float) -> void:
 	if door_prompt != null:

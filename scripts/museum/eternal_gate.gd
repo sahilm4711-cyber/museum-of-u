@@ -253,7 +253,10 @@ func _hero_tree() -> void:
 func _petals() -> void:
 	var petals := GPUParticles3D.new()
 	petals.name = "GatePetals"
-	petals.amount = 90
+	# 120 FPS mode halves the drifting petals (derived override — the
+	# stored settings are untouched and the full count comes back
+	# when the limit leaves 120).
+	petals.amount = 45 if GameSettings.fps_120_active() else 90
 	petals.lifetime = 9.0
 	petals.preprocess = 9.0
 	petals.explosiveness = 0.0

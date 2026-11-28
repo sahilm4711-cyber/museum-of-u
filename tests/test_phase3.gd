@@ -29,6 +29,24 @@ extends SceneTree
 ##  (j) the Realms node exists with all five realm signs +
 ##      medallions, and each realm has its exhibits;
 ##  (k) the teleport map offers all five realm destinations.
+## Part 5 — court walls / photo frames / atrium water, crystal, dome
+## (Phase 3 fix run):
+##  (l) the court south wall is a real wall: the garden-plaster shell
+##      has north-facing faces at z=42 (area > 50 m^2) — the wall is
+##      present, not a missing face — and no shell face in the court
+##      has a centroid outside the wing bounds;
+##  (m) every photo frame in wing 0 shows a real photo surface: its
+##      Print is a QuadMesh whose material is unshaded near-grey (the
+##      photo placeholder) or already has the photo texture — never a
+##      flat cyan / glowing face (the waterfall-water / crystal-cyan
+##      fault mode);
+##  (n) waterfalls read as water: each fall is 3 thin streams
+##      (<= 0.15 m wide), water alpha <= 0.6, emission < 0.5;
+##  (o) crystals read as crystals: 5 tapered 6-sided shards
+##      (top radius < bottom radius), not 4-sided bars;
+##  (p) Pantheon feeling, low-poly: a coffered dome rosette (3 rings,
+##      24 coffer segments + 8 ribs) around the skylight and a
+##      downward oculus SpotLight over the pond.
 ## Run: godot --headless --path . -s res://tests/test_phase3.gd -- --choice=male
 
 const CharacterData = preload("res://scripts/player/character_data.gd")
@@ -336,6 +354,127 @@ func _process(_delta: float) -> bool:
 				phase = 8
 				phase_frame = 0
 		8:
+			if phase_frame == 1:
+				var atrium: Node3D = wing0.get_node_or_null("SakuraAtrium")
+				if atrium == null:
+					check(false, "SakuraAtrium present for the Part 5 checks")
+					return finish()
+				# (l) south wall is a real wall: garden-plaster has
+				# north-facing faces at z=42 (area > 50 m^2).
+				var north_area := 0.0
+				var faces_outside := 0
+				for mi in wing0.find_children("*", "MeshInstance3D", true, false):
+					var m := mi as MeshInstance3D
+					if m.mesh == null or not m.is_in_group("diag_shell"):
+						continue
+					var key := ""
+					if m.has_meta("diag_material_key"):
+						key = String(m.get_meta("diag_material_key"))
+					var xf: Transform3D = m.global_transform
+					for s in range(m.mesh.get_surface_count()):
+						var arrays: Array = m.mesh.surface_get_arrays(s)
+						if arrays.is_empty():
+							continue
+						var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+						var idx: Variant = arrays[Mesh.ARRAY_INDEX]
+						var tris: Array = []
+						if idx == null or (idx is PackedInt32Array and idx.is_empty()):
+							for i in range(verts.size() / 3):
+								tris.append([verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]])
+						else:
+							for i in range(idx.size() / 3):
+								tris.append([verts[idx[i * 3]], verts[idx[i * 3 + 1]], verts[idx[i * 3 + 2]]])
+						for tri in tris:
+							var w0: Vector3 = xf * tri[0]
+							var w1: Vector3 = xf * tri[1]
+							var w2: Vector3 = xf * tri[2]
+							var c: Vector3 = (w0 + w1 + w2) / 3.0
+							# Every shell face must sit inside the wing
+							# bounds — a face far outside means a wall
+							# box was placed at a wrong coordinate.
+							# (The wing's outdoor garden reaches x -56,
+							# a marble plinth + bronze trim at y 0, so
+							# the x bound is -60, not -40.)
+							if c.x < -60.0 or c.x > 60.0 or c.z < -10.0 or c.z > 100.0 or c.y < -2.0 or c.y > 15.0:
+								faces_outside += 1
+							if "b5bfa4" in key and c.z > 41.7 and c.z < 42.3:
+								var n: Vector3 = (w1 - w0).cross(w2 - w0)
+								if n.z < 0.0:
+									north_area += n.length() * 0.5
+				check(north_area > 50.0, "court south wall has a real north face (garden-plaster north area %.1f m^2)" % north_area)
+				check(faces_outside == 0, "no court shell face centroid outside the wing bounds (found %d)" % faces_outside)
+				# (m) photo frames show a real photo surface, never a
+				# flat cyan / glowing face.
+				var frames_checked := 0
+				var frames_bad := 0
+				for holder in wing0.find_children("Photo_*", "Node3D", true, false):
+					var print_mi: MeshInstance3D = null
+					for mi in (holder as Node3D).find_children("Print", "MeshInstance3D", false, false):
+						print_mi = mi as MeshInstance3D
+					if print_mi == null or print_mi.mesh == null or not (print_mi.mesh is QuadMesh):
+						frames_bad += 1
+						continue
+					frames_checked += 1
+					var mat: Material = print_mi.material_override
+					var ok := false
+					if mat is StandardMaterial3D:
+						var sm := mat as StandardMaterial3D
+						if sm.albedo_texture != null:
+							ok = true
+						else:
+							var a: Color = sm.albedo_color
+							var near_grey := absf(a.r - a.g) < 0.15 and absf(a.g - a.b) < 0.15
+							var no_glow := not sm.emission_enabled or sm.emission_energy_multiplier < 0.1
+							ok = near_grey and no_glow
+					if not ok:
+						frames_bad += 1
+				check(frames_checked > 0, "photo frames found in wing 0 (checked %d)" % frames_checked)
+				check(frames_bad == 0, "every frame shows a photo surface, none flat cyan/glow (bad %d of %d)" % [frames_bad, frames_checked])
+				# (n) waterfalls: 3 thin streams each, low alpha + emission.
+				var streams := 0
+				var streams_bad := 0
+				var water_ok := true
+				for mi in atrium.find_children("WaterfallStream_*", "MeshInstance3D", true, false):
+					streams += 1
+					var aabb: AABB = (mi as MeshInstance3D).get_global_transform() * (mi as MeshInstance3D).get_aabb()
+					if aabb.size.x > 0.15:
+						streams_bad += 1
+					var wm: Material = (mi as MeshInstance3D).material_override
+					if wm is StandardMaterial3D:
+						var sm := wm as StandardMaterial3D
+						if sm.albedo_color.a > 0.6 or (sm.emission_enabled and sm.emission_energy_multiplier >= 0.5):
+							water_ok = false
+				check(streams == 6, "two waterfalls x 3 thin streams (found %d)" % streams)
+				check(streams_bad == 0, "all waterfall streams are thin (<= 0.15 m wide, bad %d)" % streams_bad)
+				check(water_ok, "waterfall water is translucent and dim (alpha <= 0.6, emission < 0.5)")
+				# (o) crystals: 5 tapered 6-sided shards.
+				var shards := 0
+				var shards_bad := 0
+				for mi in atrium.find_children("CrystalShard_*", "MeshInstance3D", true, false):
+					shards += 1
+					var cm := (mi as MeshInstance3D).mesh
+					if cm is CylinderMesh:
+						var cyl := cm as CylinderMesh
+						if cyl.radial_segments != 6 or cyl.top_radius >= cyl.bottom_radius:
+							shards_bad += 1
+					else:
+						shards_bad += 1
+				check(shards == 5, "five crystal shards around the pond (found %d)" % shards)
+				check(shards_bad == 0, "all shards are 6-sided and tapered (bad %d)" % shards_bad)
+				# (p) coffered dome rosette + oculus spotlight.
+				var coffers := atrium.find_children("DomeCoffer_*", "MeshInstance3D", true, false).size()
+				var trims := atrium.find_children("DomeCofferTrim_*", "MeshInstance3D", true, false).size()
+				check(coffers == 24, "coffered dome has 3 rings x 8 segments (found %d)" % coffers)
+				check(trims == 24, "coffer rings have gold trim (found %d)" % trims)
+				var oculus: SpotLight3D = null
+				for sp in atrium.find_children("*", "SpotLight3D", true, false):
+					var s := sp as SpotLight3D
+					if absf(s.rotation.x + PI * 0.5) < 0.05 and s.spot_angle > 30.0 and s.spot_angle < 40.0:
+						oculus = s
+				check(oculus != null, "oculus SpotLight points straight down over the pond (35 deg cone)")
+				phase = 9
+				phase_frame = 0
+		9:
 			return finish()
 	return false
 

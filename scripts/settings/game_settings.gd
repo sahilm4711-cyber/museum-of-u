@@ -4,7 +4,14 @@ class_name GameSettings
 const Schema = preload("res://scripts/settings/settings_schema.gd")
 const Loader = preload("res://scripts/settings/settings_loader.gd")
 const GENERATOR_VERSION := "65-museum-viewing-backstage"
-const DESKTOP_FPS_CAP := 60
+## 120 FPS mode: the stored render/shadow/particle settings are never
+## rewritten — while the 120 limit is selected the game applies a derived
+## performance preset on top of them, and picking 30/60/Unlimited
+## restores the stored values exactly (see effective_render_scale(),
+## effective_msaa(), museum_effects, gallery_builder spot lights, and
+## the gate/atrium petal counts).
+const FPS_120_RENDER_SCALE := 0.85
+const FPS_120_MSAA := 2
 static var _values: Dictionary = Schema.defaults()
 static var _value_cache: Dictionary = {}
 static var _run_values: Dictionary = {}
@@ -70,17 +77,32 @@ static func _freeze(item: Variant) -> void:
 	elif item is Array:
 		item.make_read_only()
 
+## The selected FPS limit: 30 / 60 / 120, or 0 for Unlimited.
+static func fps_limit() -> int:
+	return int(value("display.fps_limit"))
+
+static func fps_120_active() -> bool:
+	return fps_limit() == 120
+
+## Derived 120-mode render values. The stored render.scale / render.msaa
+## are untouched, so leaving 120 restores them exactly.
+static func effective_render_scale() -> float:
+	return minf(float(value("render.scale")), FPS_120_RENDER_SCALE) if fps_120_active() else float(value("render.scale"))
+
+static func effective_msaa() -> int:
+	return mini(int(value("render.msaa")), FPS_120_MSAA) if fps_120_active() else int(value("render.msaa"))
+
 static func apply_frame_pacing(xr_active: bool) -> void:
-	Engine.max_fps = 0 if xr_active or not value("display.fps_cap_enabled") else DESKTOP_FPS_CAP
+	Engine.max_fps = 0 if xr_active or fps_limit() == 0 else fps_limit()
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if xr_active or not value("display.vsync") else DisplayServer.VSYNC_ENABLED)
 
 static func apply_render_quality(viewport: Viewport, xr_active: bool) -> void:
 	if viewport is Window: apply_resolution(viewport, xr_active)
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	viewport.scaling_3d_scale = value("render.scale")
+	viewport.scaling_3d_scale = effective_render_scale()
 	viewport.mesh_lod_threshold = value("render.mesh_lod_threshold")
-	viewport.msaa_3d = {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}[int(value("render.msaa"))]
+	viewport.msaa_3d = {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}[effective_msaa()]
 	# Godot 4.7.2 FXAA + bilinear scaling uses single-view intermediate framebuffers.
 	# Bypass that path for stereo; preserve the requested desktop setting and MSAA.
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if value("render.fxaa") and not xr_active else Viewport.SCREEN_SPACE_AA_DISABLED

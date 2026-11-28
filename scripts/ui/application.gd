@@ -640,6 +640,8 @@ func settings_page() -> void:
 		return
 	if settings_category=="Display":
 		text("Lower resolutions soften the image and reduce rendering work in windowed or fullscreen play. Display changes apply when you leave Settings; choose Keep within 15 seconds.")
+		if Model.get_value(draft,"display.fps_limit")==120:
+			text("120 FPS turns on a performance preset (render scale 0.85, MSAA 2x, no SSAO, no per-spot shadows, half petals). For 120 FPS also turn VSync off — with VSync on, the frame rate follows the display instead of the FPS limit.")
 	if settings_category=="Graphics":
 		text("Quality: "+Model.quality_label(draft))
 		var quality:=OptionButton.new()
@@ -689,7 +691,10 @@ func setting_row(path: String) -> void:
 	elif rule.size()==2 and rule[1] is Array:
 		var select:=OptionButton.new(); row.add_child(select)
 		for option in rule[1]:
-			select.add_item(("Native (current display)" if option=="native" else str(option).replace("x"," × ")) if path=="display.resolution" else str(option).capitalize())
+			if path=="display.fps_limit":
+				select.add_item({30:"30 FPS",60:"60 FPS",120:"120 FPS",0:"Unlimited"}.get(option, str(option)))
+			else:
+				select.add_item(("Native (current display)" if option=="native" else str(option).replace("x"," × ")) if path=="display.resolution" else str(option).capitalize())
 		select.selected=rule[1].find(value)
 		select.item_selected.connect(func(index): SettingsSchema.put(draft,path,rule[1][index]))
 	else:
@@ -742,6 +747,11 @@ func revert_display() -> void:
 func commit_settings(settings: Dictionary) -> void:
 	var next:=Model.select(settings,Model.GALLERY_TABS)
 	var reload_run:=is_instance_valid(world) and Model.select(settings,["Graphics"])!=Model.select(settings_previous,["Graphics"])
+	# An FPS-limit change also rebuilds the run: the 120-mode preset
+	# (spot shadows, petal counts) is applied when wings are built, so
+	# a live viewport change alone would leave the old wings in place.
+	if is_instance_valid(world) and Model.get_value(settings,"display.fps_limit")!=Model.get_value(settings_previous,"display.fps_limit"):
+		reload_run=true
 	if reload_run:
 		if not save_current(): return
 		reload_previous_preferences=preferences.duplicate(true)

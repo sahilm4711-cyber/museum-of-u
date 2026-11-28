@@ -27,12 +27,15 @@ extends RefCounted
 ## Detail level (v5): both characters have a real face (eyes with white,
 ## iris and pupil, eyebrows, nose with tip, ears, lips), styled hair,
 ## segmented limbs (thigh + knee + shin, upper arm + elbow + forearm),
-## hands with four fingers and a thumb, shoes with a toe cap, a neck,
-## and a tapered torso with outfit details (male: jacket with collar,
-## lapels, shirt, buttons and belt; female: fitted bodice, flared skirt
-## with hem layer, sash with bow, cap sleeves). All face parts are named
-## "Head..." and all hair parts "Hair...", so hide_first_person_parts
-## still hides exactly the head and hair in first-person view.
+## hands with four fingers and a thumb, wooden geta sandals, a neck,
+## and a tapered torso with outfit details (male: indigo happi coat
+## with ivory V collar, white crest discs, gold hem and hachimaki;
+## female: sakura yukata with floral blossoms, indigo obi with a gold
+## back bow, wide kimono sleeves and a kanzashi hair pin — festival
+## wear, see festival_clothes.gd; both wear wooden geta). All face
+## parts are named "Head..." and all hair parts "Hair...", so
+## hide_first_person_parts still hides exactly the head and hair in
+## first-person view.
 ##
 ## Proportions (v6): rebuilt to a realistic 7.5-head human canon
 ## (PUBG-like silhouette). Heads are ovals, not balls (width ~0.75x
@@ -45,6 +48,7 @@ extends RefCounted
 const MALE_HEIGHT := 1.78
 const FEMALE_HEIGHT := 1.68
 const MODEL_DIRS := ["res://assets/models/characters/"]
+const FestivalClothes = preload("res://scripts/player/festival_clothes.gd")
 
 static func build_avatar(gender: String) -> Node3D:
 	var imported := _load_exported(gender)
@@ -71,11 +75,18 @@ static func hide_first_person_parts(avatar: Node3D) -> void:
 	avatar.set_meta("fpp_head_hidden", true)
 
 ## Show every part again (third-person view: the whole character is visible).
+## Festival avatars keep their original Cloth_* garments hidden —
+## otherwise the jacket / jeans / dress would come back over the
+## happi / yukata.
 static func show_all_parts(avatar: Node3D) -> void:
 	for node in avatar.find_children("*", "MeshInstance3D", true, false):
 		node.visible = true
 	if avatar.has_meta("fpp_head_hidden"):
 		avatar.remove_meta("fpp_head_hidden")
+	if FestivalClothes.is_festival_avatar(avatar):
+		for node in avatar.find_children("*", "MeshInstance3D", true, false):
+			if String(node.name).begins_with("Cloth_"):
+				node.visible = false
 
 ## Turn shadow casting on or off for every mesh of an avatar. Off in
 ## third-person, so the head — which sits where the flashlight is — cannot
@@ -103,7 +114,7 @@ static func _load_exported(gender: String) -> Node3D:
 			wrapper.add_child(inner)
 			inner.add_child(model)
 			_normalize_imported(inner, model, MALE_HEIGHT if gender == "male" else FEMALE_HEIGHT)
-			_setup_glb_avatar(wrapper, inner, model)
+			_setup_glb_avatar(wrapper, inner, model, gender)
 			return wrapper
 	return null
 
@@ -123,7 +134,7 @@ static func _load_exported(gender: String) -> Node3D:
 ##     the built characters use. (A BoneAttachment3D was tried first and
 ##     rejected: its own transform is ignored in this Godot build, so
 ##     the frame ended up above and behind the hand.)
-static func _setup_glb_avatar(wrapper: Node3D, inner: Node3D, model: Node3D) -> void:
+static func _setup_glb_avatar(wrapper: Node3D, inner: Node3D, model: Node3D, gender: String) -> void:
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton == null:
 		return
@@ -137,6 +148,10 @@ static func _setup_glb_avatar(wrapper: Node3D, inner: Node3D, model: Node3D) -> 
 				anim.loop_mode = Animation.LOOP_LINEAR
 		if player.has_animation("idle"):
 			player.play("idle")
+	# Festival (matsuri) clothes: the original Cloth_* meshes are
+	# hidden and GDScript-built happi / yukata pieces are attached to
+	# the skeleton bones (see festival_clothes.gd).
+	FestivalClothes.apply_to_glb_avatar(wrapper, model, gender)
 	# A HandAnchor (plain Node3D) where a taken photo frame is held.
 	# It is NOT a BoneAttachment3D: in this Godot build the attachment's
 	# own transform is ignored — its global basis is always the hand
@@ -274,6 +289,18 @@ static func _cylinder(parent: Node3D, node_name: String, top_radius: float, bott
 	parent.add_child(part)
 	return part
 
+static func _torus(parent: Node3D, node_name: String, inner_radius: float, outer_radius: float, pos: Vector3, material: Material) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = node_name
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner_radius
+	mesh.outer_radius = outer_radius
+	part.mesh = mesh
+	part.material_override = material
+	part.position = pos
+	parent.add_child(part)
+	return part
+
 ## A joint pivot (hip or shoulder). Children are positioned relative to
 ## it; rotating the pivot swings the whole limb. `tilt_z` is the resting
 ## outward tilt of the limb. The base height is stored for the walk
@@ -355,60 +382,61 @@ static func _hand(pivot: Node3D, side: float, palm_pos: Vector3, palm_size: Vect
 # ------------------------------------------------------------------- male
 
 static func _build_male(avatar: Node3D) -> void:
+	# Festival (matsuri) wear: indigo happi coat + ivory hachimaki +
+	# dark indigo pants + wooden geta (see festival_clothes.gd).
 	var skin := _mat(Color(0.76, 0.55, 0.38))
 	var hair_mat := _mat(Color(0.12, 0.09, 0.07), 0.9)
-	var jacket := _mat(Color(0.16, 0.18, 0.25))
-	var jacket_dark := _mat(Color(0.11, 0.13, 0.19))
-	var shirt := _mat(Color(0.93, 0.90, 0.84))
-	var trousers := _mat(Color(0.13, 0.15, 0.22))
-	var trousers_dark := _mat(Color(0.10, 0.12, 0.18))
-	var belt_mat := _mat(Color(0.08, 0.07, 0.07), 0.6)
-	var buckle := _mat(Color(0.75, 0.62, 0.25), 0.4)
-	var shoes := _mat(Color(0.08, 0.07, 0.07), 0.6)
+	var indigo := _mat(FestivalClothes.INDIGO)
+	var indigo_dark := _mat(FestivalClothes.INDIGO_DARK)
+	var indigo_deep := _mat(FestivalClothes.INDIGO_DEEP)
+	var ivory := _mat(FestivalClothes.IVORY)
+	var gold := _mat(FestivalClothes.GOLD, 0.5)
+	var wood := _mat(FestivalClothes.WOOD)
 	# v6 proportions (1.78 m, 7.5-head canon): hip joints at 0.89 m
 	# (legs = 50% of height), knees at mid-leg, shoulder joints at
 	# 1.46 m and 0.45 m apart, arms reaching mid-thigh.
 	for side in [-1.0, 1.0]:
 		var left: bool = side < 0.0
 		var hip := _pivot(avatar, "LegLeftPivot" if left else "LegRightPivot", Vector3(side * 0.088, 0.89, 0))
-		_capsule(hip, "LegLeftThigh" if left else "LegRightThigh", 0.068, 0.44, Vector3(0, -0.22, 0), trousers)
-		_sphere(hip, "LegLeftKnee" if left else "LegRightKnee", 0.06, Vector3(0, -0.445, 0), trousers)
-		_capsule(hip, "LegLeftShin" if left else "LegRightShin", 0.052, 0.40, Vector3(0, -0.645, 0), trousers_dark)
-		_box(hip, "ShoeLeft" if left else "ShoeRight", Vector3(0.11, 0.07, 0.28), Vector3(0, -0.855, -0.035), shoes)
-		_box(hip, "ShoeLeftToe" if left else "ShoeRightToe", Vector3(0.11, 0.05, 0.09), Vector3(0, -0.865, -0.175), shoes)
-	# Hips, belt with buckle, and a shaped jacket torso: chest / waist
-	# as separate tapered, elliptical segments (depth ~0.6x width),
-	# not one straight round tube.
-	_box(avatar, "Hips", Vector3(0.36, 0.16, 0.22), Vector3(0, 0.98, 0), trousers)
-	_box(avatar, "Belt", Vector3(0.33, 0.045, 0.21), Vector3(0, 1.06, 0), belt_mat)
-	_box(avatar, "BeltBuckle", Vector3(0.06, 0.035, 0.015), Vector3(0, 1.06, -0.105), buckle)
-	var chest := _cylinder(avatar, "Torso", 0.20, 0.185, 0.24, Vector3(0, 1.35, 0), jacket)
-	chest.scale.z = 0.60
-	var waist := _cylinder(avatar, "Waist", 0.18, 0.16, 0.18, Vector3(0, 1.14, 0), jacket)
-	waist.scale.z = 0.62
-	# Shirt V, lapels, collar, buttons and cloth-fold hints on the
-	# elliptical chest front (front surface z ~ -0.12).
-	_box(avatar, "ShirtFront", Vector3(0.11, 0.24, 0.02), Vector3(0, 1.37, -0.125), shirt)
-	_box_rot(avatar, "LapelLeft", Vector3(0.05, 0.16, 0.015), Vector3(-0.075, 1.38, -0.122), jacket_dark, Vector3(0, 0, 0.35))
-	_box_rot(avatar, "LapelRight", Vector3(0.05, 0.16, 0.015), Vector3(0.075, 1.38, -0.122), jacket_dark, Vector3(0, 0, -0.35))
-	_box_rot(avatar, "CollarLeft", Vector3(0.07, 0.03, 0.05), Vector3(-0.055, 1.505, -0.04), shirt, Vector3(0, 0, 0.2))
-	_box_rot(avatar, "CollarRight", Vector3(0.07, 0.03, 0.05), Vector3(0.055, 1.505, -0.04), shirt, Vector3(0, 0, -0.2))
-	_box(avatar, "CollarBack", Vector3(0.14, 0.03, 0.04), Vector3(0, 1.505, 0.06), shirt)
-	_sphere(avatar, "ButtonTop", 0.011, Vector3(0, 1.18, -0.115), belt_mat)
-	_sphere(avatar, "ButtonBottom", 0.011, Vector3(0, 1.09, -0.11), belt_mat)
-	_strip(avatar, "FoldLeft", Vector3(0.016, 0.26, 0.012), 0.19, 0.114, 1.32, -0.6, jacket_dark)
-	_strip(avatar, "FoldRight", Vector3(0.016, 0.26, 0.012), 0.19, 0.114, 1.32, 0.6, jacket_dark)
-	_box(avatar, "ShoulderLeft", Vector3(0.10, 0.09, 0.19), Vector3(-0.205, 1.47, 0), jacket)
-	_box(avatar, "ShoulderRight", Vector3(0.10, 0.09, 0.19), Vector3(0.205, 1.47, 0), jacket)
-	# Longer segmented arms (upper arm + elbow + forearm + shirt cuff)
-	# hanging from shoulder pivots; hands with fingers reach mid-thigh.
+		_capsule(hip, "LegLeftThigh" if left else "LegRightThigh", 0.068, 0.44, Vector3(0, -0.22, 0), indigo_dark)
+		_sphere(hip, "LegLeftKnee" if left else "LegRightKnee", 0.06, Vector3(0, -0.445, 0), indigo_dark)
+		_capsule(hip, "LegLeftShin" if left else "LegRightShin", 0.052, 0.40, Vector3(0, -0.645, 0), indigo_dark)
+		# Wooden geta: flat sole at floor level + ivory thong straps.
+		_box(hip, "FestivalGetaLeft" if left else "FestivalGetaRight", Vector3(0.11, 0.03, 0.28), Vector3(0, -0.875, -0.035), wood)
+		_box_rot(hip, "FestivalGetaLeftStrapLeft" if left else "FestivalGetaRightStrapLeft", Vector3(0.014, 0.008, 0.13), Vector3(-0.025, -0.845, -0.10), ivory, Vector3(-0.5, 0, 0))
+		_box_rot(hip, "FestivalGetaLeftStrapRight" if left else "FestivalGetaRightStrapRight", Vector3(0.014, 0.008, 0.13), Vector3(0.025, -0.845, -0.10), ivory, Vector3(-0.5, 0, 0))
+	# Hips under the happi, and the happi coat itself: one tapered,
+	# elliptical robe (depth ~0.6x width) from shoulders to mid-thigh,
+	# with a gold hem band, a left-over-right front wrap, an ivory V
+	# collar and white crest discs (front surface z ~ -0.12).
+	_box(avatar, "Hips", Vector3(0.36, 0.16, 0.22), Vector3(0, 0.98, 0), indigo_dark)
+	var happi := _cylinder(avatar, "FestivalHappi", 0.26, 0.27, 0.85, Vector3(0, 1.045, 0), indigo)
+	happi.scale.z = 0.62
+	var hem := _cylinder(avatar, "FestivalHappiHem", 0.28, 0.28, 0.035, Vector3(0, 0.64, 0), gold)
+	hem.scale.z = 0.62
+	_box_rot(avatar, "FestivalHappiWrap", Vector3(0.14, 0.42, 0.015), Vector3(-0.02, 1.20, -0.166), indigo_deep, Vector3(0, 0, 0.12))
+	_box_rot(avatar, "FestivalHappiCollarLeft", Vector3(0.05, 0.22, 0.015), Vector3(-0.05, 1.38, -0.165), ivory, Vector3(0, 0, 0.35))
+	_box_rot(avatar, "FestivalHappiCollarRight", Vector3(0.05, 0.22, 0.015), Vector3(0.05, 1.38, -0.165), ivory, Vector3(0, 0, -0.35))
+	_box(avatar, "FestivalHappiCrestLeft", Vector3(0.055, 0.055, 0.012), Vector3(-0.10, 1.30, -0.153), ivory)
+	_box(avatar, "FestivalHappiCrestRight", Vector3(0.055, 0.055, 0.012), Vector3(0.10, 1.30, -0.153), ivory)
+	_box(avatar, "FestivalHappiCrestBack", Vector3(0.055, 0.055, 0.012), Vector3(0, 1.30, 0.166), ivory)
+	_strip(avatar, "FoldLeft", Vector3(0.016, 0.26, 0.012), 0.262, 0.162, 1.32, -0.6, indigo_dark)
+	_strip(avatar, "FoldRight", Vector3(0.016, 0.26, 0.012), 0.262, 0.162, 1.32, 0.6, indigo_dark)
+	_box(avatar, "ShoulderLeft", Vector3(0.10, 0.09, 0.19), Vector3(-0.205, 1.47, 0), indigo)
+	_box(avatar, "ShoulderRight", Vector3(0.10, 0.09, 0.19), Vector3(0.205, 1.47, 0), indigo)
+	# Longer segmented arms (upper arm + elbow + bare forearm) hanging
+	# from shoulder pivots; hands with fingers reach mid-thigh.
 	for side in [-1.0, 1.0]:
 		var left: bool = side < 0.0
 		var arm := _pivot(avatar, "ArmLeftPivot" if left else "ArmRightPivot", Vector3(side * 0.225, 1.46, 0), 0.1 if left else -0.1)
-		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.052, 0.32, Vector3(0, -0.16, 0), jacket)
-		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.048, Vector3(0, -0.32, 0), jacket)
-		_capsule(arm, "ArmLeftForearm" if left else "ArmRightForearm", 0.045, 0.30, Vector3(0, -0.47, 0), jacket)
-		_cylinder(arm, "ArmLeftCuff" if left else "ArmRightCuff", 0.05, 0.05, 0.04, Vector3(0, -0.60, 0), shirt)
+		# Wide short happi sleeve (flared cylinder) over the upper
+		# arm, ivory cuff at the elbow; forearm bare (sleeves rolled
+		# up for the festival), so the elbow never pierces cloth.
+		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.052, 0.32, Vector3(0, -0.16, 0), indigo)
+		_cylinder(arm, "FestivalHappiSleeveLeft" if left else "FestivalHappiSleeveRight", 0.075, 0.11, 0.26, Vector3(0, -0.15, 0), indigo)
+		_cylinder(arm, "FestivalHappiCuffLeft" if left else "FestivalHappiCuffRight", 0.112, 0.112, 0.03, Vector3(0, -0.29, 0), ivory)
+		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.048, Vector3(0, -0.32, 0), skin)
+		_capsule(arm, "ArmLeftForearm" if left else "ArmRightForearm", 0.045, 0.30, Vector3(0, -0.47, 0), skin)
 		_hand(arm, side, Vector3(side * 0.03, -0.655, 0), Vector3(0.07, 0.085, 0.04), skin, "HandLeft" if left else "HandRight")
 	# The right hand grips a taken photo frame (see player.gd).
 	var anchor := Node3D.new()
@@ -429,18 +457,28 @@ static func _build_male(avatar: Node3D) -> void:
 	_sphere_scaled(avatar, "HairSideRight", 0.05, Vector3(0.095, 1.66, 0.01), hair_mat, Vector3(0.6, 1.0, 0.9))
 	_box(avatar, "HairBack", Vector3(0.2, 0.12, 0.05), Vector3(0, 1.63, 0.09), hair_mat)
 	_sphere_scaled(avatar, "HairTuft", 0.035, Vector3(0.04, 1.755, -0.01), hair_mat, Vector3(1.0, 0.5, 1.0))
+	# Ivory hachimaki headband (forehead) with a gold knot and tails
+	# at the back (+Z: built characters face -Z).
+	_torus(avatar, "FestivalHachimaki", 0.09, 0.115, Vector3(0, 1.685, 0.01), ivory)
+	_box(avatar, "FestivalHachimakiKnot", Vector3(0.05, 0.04, 0.03), Vector3(0, 1.68, 0.095), gold)
+	_box(avatar, "FestivalHachimakiTailLeft", Vector3(0.025, 0.16, 0.01), Vector3(-0.02, 1.59, 0.10), ivory)
+	_box(avatar, "FestivalHachimakiTailRight", Vector3(0.025, 0.16, 0.01), Vector3(0.02, 1.59, 0.10), ivory)
 	_face_detailed(avatar, 1.66, 0.0897, 0.1185, 0.10, 0.038, skin, Color(0.25, 0.15, 0.08), Color(0.55, 0.25, 0.22), 0.011)
 
 # ----------------------------------------------------------------- female
 
 static func _build_female(avatar: Node3D) -> void:
+	# Festival (matsuri) wear: sakura-pink yukata + indigo obi with a
+	# gold-trimmed back bow + kanzashi hair pin + wooden geta
+	# (see festival_clothes.gd).
 	var skin := _mat(Color(0.78, 0.58, 0.42))
 	var hair_mat := _mat(Color(0.16, 0.10, 0.07), 0.9)
-	var top := _mat(Color(0.92, 0.87, 0.78))
-	var dress := _mat(Color(0.72, 0.23, 0.32))
-	var dress_dark := _mat(Color(0.58, 0.17, 0.25))
-	var sash_mat := _mat(Color(0.85, 0.70, 0.35), 0.5)
-	var shoes := _mat(Color(0.25, 0.12, 0.14), 0.6)
+	var sakura := _mat(FestivalClothes.SAKURA)
+	var sakura_deep := _mat(FestivalClothes.SAKURA_DEEP)
+	var indigo := _mat(FestivalClothes.INDIGO)
+	var ivory := _mat(FestivalClothes.IVORY)
+	var gold := _mat(FestivalClothes.GOLD, 0.5)
+	var wood := _mat(FestivalClothes.WOOD)
 	# v6 proportions (1.68 m, 7.5-head canon): hip joints at 0.84 m
 	# (legs = 50% of height), knees at mid-leg, shoulder joints at
 	# 1.375 m and 0.39 m apart, arms reaching mid-thigh.
@@ -450,40 +488,49 @@ static func _build_female(avatar: Node3D) -> void:
 		_capsule(hip, "LegLeftThigh" if left else "LegRightThigh", 0.052, 0.42, Vector3(0, -0.21, 0), skin)
 		_sphere(hip, "LegLeftKnee" if left else "LegRightKnee", 0.048, Vector3(0, -0.42, 0), skin)
 		_capsule(hip, "LegLeftShin" if left else "LegRightShin", 0.042, 0.38, Vector3(0, -0.61, 0), skin)
-		_box(hip, "ShoeLeft" if left else "ShoeRight", Vector3(0.09, 0.06, 0.25), Vector3(0, -0.81, -0.03), shoes)
-		_box(hip, "ShoeLeftToe" if left else "ShoeRightToe", Vector3(0.09, 0.045, 0.07), Vector3(0, -0.815, -0.15), shoes)
-		_box(hip, "ShoeLeftHeel" if left else "ShoeRightHeel", Vector3(0.08, 0.03, 0.05), Vector3(0, -0.825, 0.08), shoes)
-	# Knee-length flared dress (hem 0.42, wide enough that the knees
-	# stay inside it at full walk swing), fitted bodice with a waist
-	# taper, gold sash with a bow covering the bodice/skirt seam.
-	var dress_mesh := _cylinder(avatar, "Dress", 0.135, 0.30, 0.58, Vector3(0, 0.71, 0), dress)
-	dress_mesh.scale.z = 0.9
-	var hem := _cylinder(avatar, "DressHem", 0.28, 0.31, 0.12, Vector3(0, 0.47, 0), dress_dark)
-	hem.scale.z = 0.9
-	var torso := _cylinder(avatar, "Torso", 0.165, 0.135, 0.44, Vector3(0, 1.22, 0), top)
-	torso.scale.z = 0.63
-	var sash := _cylinder(avatar, "Sash", 0.14, 0.14, 0.05, Vector3(0, 1.00, 0), sash_mat)
-	sash.scale.z = 0.9
-	_sphere_scaled(avatar, "SashBowLeft", 0.035, Vector3(-0.05, 1.00, -0.13), sash_mat, Vector3(1.0, 0.7, 0.5))
-	_sphere_scaled(avatar, "SashBowRight", 0.035, Vector3(0.05, 1.00, -0.13), sash_mat, Vector3(1.0, 0.7, 0.5))
-	_sphere(avatar, "SashKnot", 0.025, Vector3(0, 1.00, -0.135), sash_mat)
-	_box(avatar, "Neckline", Vector3(0.09, 0.02, 0.015), Vector3(0, 1.40, -0.105), dress)
-	_strip(avatar, "FoldLeft", Vector3(0.015, 0.30, 0.012), 0.198, 0.178, 0.78, -0.5, dress_dark)
-	_strip(avatar, "FoldCenter", Vector3(0.015, 0.30, 0.012), 0.198, 0.178, 0.78, 0.0, dress_dark)
-	_strip(avatar, "FoldRight", Vector3(0.015, 0.30, 0.012), 0.198, 0.178, 0.78, 0.5, dress_dark)
-	# Cap sleeves on the shoulders.
-	_sphere_scaled(avatar, "SleeveLeft", 0.065, Vector3(-0.19, 1.385, 0), top, Vector3(1.0, 0.7, 1.0))
-	_sphere_scaled(avatar, "SleeveRight", 0.065, Vector3(0.19, 1.385, 0), top, Vector3(1.0, 0.7, 1.0))
+		# Wooden geta: flat sole at floor level + ivory thong straps.
+		_box(hip, "FestivalGetaLeft" if left else "FestivalGetaRight", Vector3(0.09, 0.03, 0.25), Vector3(0, -0.825, -0.03), wood)
+		_box_rot(hip, "FestivalGetaLeftStrapLeft" if left else "FestivalGetaRightStrapLeft", Vector3(0.014, 0.008, 0.12), Vector3(-0.022, -0.795, -0.09), ivory, Vector3(-0.5, 0, 0))
+		_box_rot(hip, "FestivalGetaLeftStrapRight" if left else "FestivalGetaRightStrapRight", Vector3(0.014, 0.008, 0.12), Vector3(0.022, -0.795, -0.09), ivory, Vector3(-0.5, 0, 0))
+	# Knee-length sakura yukata (hem 0.60, wide 0.60 m flare so the
+	# thighs clear it at full walk swing), ivory V collar over a
+	# deep-pink under-layer, blossoms on the skirt, and an indigo obi
+	# with gold trim and a big back bow at the waist.
+	var yukata := _cylinder(avatar, "FestivalYukata", 0.21, 0.30, 0.78, Vector3(0, 0.99, 0), sakura)
+	yukata.scale.z = 0.8
+	_box(avatar, "FestivalYukataUnder", Vector3(0.10, 0.20, 0.012), Vector3(0, 1.30, -0.176), sakura_deep)
+	_box_rot(avatar, "FestivalYukataCollarLeft", Vector3(0.045, 0.24, 0.015), Vector3(-0.045, 1.28, -0.176), ivory, Vector3(0, 0, 0.35))
+	_box_rot(avatar, "FestivalYukataCollarRight", Vector3(0.045, 0.24, 0.015), Vector3(0.045, 1.28, -0.176), ivory, Vector3(0, 0, -0.35))
+	_sphere_scaled(avatar, "FestivalYukataFlowerFront", 0.02, Vector3(0, 0.75, -0.23), ivory, Vector3(1.0, 1.0, 0.45))
+	_sphere_scaled(avatar, "FestivalYukataFlowerLeft", 0.02, Vector3(-0.16, 0.85, -0.18), sakura_deep, Vector3(1.0, 1.0, 0.45))
+	_sphere_scaled(avatar, "FestivalYukataFlowerRight", 0.02, Vector3(0.16, 0.72, -0.195), sakura_deep, Vector3(1.0, 1.0, 0.45))
+	_sphere_scaled(avatar, "FestivalYukataFlowerBack", 0.02, Vector3(0.05, 0.80, 0.23), ivory, Vector3(1.0, 1.0, 0.45))
+	var obi := _cylinder(avatar, "FestivalObi", 0.27, 0.27, 0.13, Vector3(0, 1.00, 0), indigo)
+	obi.scale.z = 0.78
+	var obi_trim_top := _cylinder(avatar, "FestivalObiTrimTop", 0.273, 0.273, 0.02, Vector3(0, 1.065, 0), gold)
+	obi_trim_top.scale.z = 0.78
+	var obi_trim_bottom := _cylinder(avatar, "FestivalObiTrimBottom", 0.273, 0.273, 0.02, Vector3(0, 0.935, 0), gold)
+	obi_trim_bottom.scale.z = 0.78
+	_box_rot(avatar, "FestivalObiBowLeft", Vector3(0.09, 0.07, 0.03), Vector3(-0.06, 1.00, 0.225), gold, Vector3(0, 0, 0.5))
+	_box_rot(avatar, "FestivalObiBowRight", Vector3(0.09, 0.07, 0.03), Vector3(0.06, 1.00, 0.225), gold, Vector3(0, 0, -0.5))
+	_sphere(avatar, "FestivalObiKnot", 0.03, Vector3(0, 1.00, 0.23), gold)
+	_strip(avatar, "FoldLeft", Vector3(0.015, 0.30, 0.012), 0.279, 0.223, 0.78, -0.5, sakura_deep)
+	_strip(avatar, "FoldCenter", Vector3(0.015, 0.30, 0.012), 0.279, 0.223, 0.78, 0.0, sakura_deep)
+	_strip(avatar, "FoldRight", Vector3(0.015, 0.30, 0.012), 0.279, 0.223, 0.78, 0.5, sakura_deep)
 	# Slimmer segmented arms (upper arm + elbow + bare forearm with a
 	# cuff band) hanging from shoulder pivots; hands with fingers reach
 	# mid-thigh.
 	for side in [-1.0, 1.0]:
 		var left: bool = side < 0.0
 		var arm := _pivot(avatar, "ArmLeftPivot" if left else "ArmRightPivot", Vector3(side * 0.195, 1.375, 0), 0.1 if left else -0.1)
-		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.042, 0.30, Vector3(0, -0.15, 0), top)
-		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.038, Vector3(0, -0.30, 0), top)
+		# Wide kimono sleeve (flared cylinder) over the upper arm,
+		# ivory cuff at the elbow; forearm bare, so the elbow never
+		# pierces cloth.
+		_capsule(arm, "ArmLeft" if left else "ArmRight", 0.042, 0.30, Vector3(0, -0.15, 0), sakura)
+		_cylinder(arm, "FestivalYukataSleeveLeft" if left else "FestivalYukataSleeveRight", 0.075, 0.13, 0.30, Vector3(0, -0.15, 0), sakura)
+		_cylinder(arm, "FestivalYukataCuffLeft" if left else "FestivalYukataCuffRight", 0.132, 0.132, 0.03, Vector3(0, -0.29, 0), ivory)
+		_sphere(arm, "ArmLeftElbow" if left else "ArmRightElbow", 0.038, Vector3(0, -0.30, 0), skin)
 		_capsule(arm, "ArmLeftForearm" if left else "ArmRightForearm", 0.036, 0.28, Vector3(0, -0.44, 0), skin)
-		_cylinder(arm, "ArmLeftCuff" if left else "ArmRightCuff", 0.04, 0.04, 0.03, Vector3(0, -0.29, 0), top)
 		_hand(arm, side, Vector3(side * 0.025, -0.62, 0), Vector3(0.06, 0.08, 0.035), skin, "HandLeft" if left else "HandRight")
 	# The right hand grips a taken photo frame (see player.gd).
 	var anchor := Node3D.new()
@@ -502,6 +549,12 @@ static func _build_female(avatar: Node3D) -> void:
 	_box(avatar, "HairBackTip", Vector3(0.16, 0.10, 0.06), Vector3(0, 0.93, 0.095), hair_mat)
 	_box(avatar, "HairLeft", Vector3(0.05, 0.32, 0.055), Vector3(-0.095, 1.33, 0.02), hair_mat)
 	_box(avatar, "HairRight", Vector3(0.05, 0.32, 0.055), Vector3(0.095, 1.33, 0.02), hair_mat)
-	_box(avatar, "HairTie", Vector3(0.21, 0.035, 0.08), Vector3(0, 1.42, 0.10), sash_mat)
-	_sphere_scaled(avatar, "HairClip", 0.02, Vector3(0.065, 1.62, -0.05), sash_mat, Vector3(1.0, 0.6, 0.5))
+	_box(avatar, "HairTie", Vector3(0.21, 0.035, 0.08), Vector3(0, 1.42, 0.10), gold)
+	# Kanzashi: gold pin + pink blossom at the side of the head.
+	var kanzashi_pin := _cylinder(avatar, "FestivalKanzashiPin", 0.008, 0.008, 0.16, Vector3(-0.09, 1.60, 0.0), gold)
+	kanzashi_pin.rotation.x = PI / 2.0
+	for k in range(5):
+		var a := TAU * float(k) / 5.0
+		_sphere_scaled(avatar, "FestivalKanzashiPetal%d" % (k + 1), 0.018, Vector3(-0.095, 1.60 + 0.035 * sin(a), 0.035 * cos(a)), sakura, Vector3(1.0, 1.0, 0.5))
+	_sphere(avatar, "FestivalKanzashiCenter", 0.012, Vector3(-0.095, 1.60, 0.0), gold)
 	_face_detailed(avatar, 1.57, 0.084, 0.112, 0.0945, 0.034, skin, Color(0.25, 0.15, 0.08), Color(0.62, 0.28, 0.30), 0.009)

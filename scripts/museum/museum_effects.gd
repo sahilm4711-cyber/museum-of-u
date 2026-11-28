@@ -8,7 +8,11 @@ func configure(environment: Environment, _settings: Dictionary={}) -> void:
 	environment.fog_light_energy=.35
 	environment.fog_sky_affect=0.0
 	environment.volumetric_fog_enabled=false
-	environment.ssao_enabled=bool(GameSettings.value("environment.ssao.enabled"))
+	# 120 FPS mode turns SSAO off (derived override — the stored
+	# environment.ssao.enabled value is untouched and comes back when
+	# the limit leaves 120). The sun shadow stays on; only the
+	# per-spot shadow maps are dropped (see gallery_builder spot()).
+	environment.ssao_enabled=bool(GameSettings.value("environment.ssao.enabled")) and not GameSettings.fps_120_active()
 	var sun: DirectionalLight3D = get_parent().get_node("Sun")
 	var shadows := bool(GameSettings.value("lighting.shadows_enabled"))
 	sun.shadow_enabled = shadows

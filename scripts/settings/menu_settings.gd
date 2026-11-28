@@ -62,7 +62,7 @@ static func quality_label(data: Dictionary) -> String:
 
 static func label(path: String) -> String:
 	var labels := {"display.resolution":"Resolution", "display.width":"Window width", "display.height":"Window height",
-		"display.window_mode":"Window mode", "display.vsync":"VSync", "display.fps_cap_enabled":"Limit to 60 FPS",
+		"display.window_mode":"Window mode", "display.vsync":"VSync", "display.fps_limit":"FPS limit", "display.show_fps_counter":"Show FPS counter",
 		"lighting.shadows_enabled":"Shadows", "environment.ssao.enabled":"Ambient occlusion", "environment.fog.enabled":"Distance haze",
 		"render.scale":"Render scale", "render.mesh_lod_threshold":"Geometry simplification", "render.fxaa":"FXAA", "render.msaa":"MSAA",
 		"player.camera.fov_degrees":"Field of view", "player.camera.sensitivity":"Mouse sensitivity",
@@ -79,6 +79,6 @@ static func quality_fields() -> Array:
 	return fields
 
 static func basic(path: String) -> bool:
-	return path in ["display.resolution", "display.window_mode", "display.vsync", "display.fps_cap_enabled", "render.scale",
+	return path in ["display.resolution", "display.window_mode", "display.vsync", "display.fps_limit", "display.show_fps_counter", "render.scale",
 		"lighting.shadows_enabled", "player.camera.sensitivity", "player.camera.sensitivity_preset", "player.camera.invert_y", "player.camera.fov_degrees",
 		"player.camera.bob_amplitude", "ui.show_controls_guide"] or path in GALLERY_AUDIO

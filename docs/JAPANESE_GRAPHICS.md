@@ -641,3 +641,97 @@ builder's wing shell). The exact mesh was not identified in this
 run; the next step is a targeted elimination of the builder's
 geometry groups. See MANIFEST.md "CORRECTION" and the Phase 3
 report. Pro should not expect the court to be clean yet.
+
+### 11.8 DIAGNOSIS (Phase 3 fix run, 2026-11-28) — court faults, full elimination + raycast
+The targeted elimination is now DONE, and it proves the faults are
+NOT a misplaced mesh. Evidence (all seed 1930, llvmpipe renders +
+headless numeric tests in `tests/test_raycast.gd`,
+`tests/test_bigmesh.gd`, `tests/test_wallface.gd`):
+
+- **Elimination renders** (each 2 poses, faults UNCHANGED in every
+  one): WoodlandGround, garden_plaster (b5bfa4), trim (574f42),
+  brass+bronze+cornice, oak uprights, glass (c9e3e8), both plasters
+  (b5bfa4 + d9d2bf), ALL shell (57 meshes), and all four non-shell
+  groups (SakuraAtrium + JapaneseTheme + Realms + OutdoorGarden).
+  With ALL shell hidden the court is open air (grass, sky, trees)
+  and the brown mass + green boxes are STILL there, freestanding.
+- **Raycast** (Möller–Trumbore, all 3614 meshes under ChunkManager,
+  from the atrium_centre / atrium_approach cameras and from above,
+  east, west and south): NO mesh exists in the court interior
+  (x -24..-6, y 0..4.5, z 18..42) — every ray passes through freely
+  and hits only the floor, the walls and the windows. The only
+  vertical surface at the south end is the south wall itself:
+  first hit toward the brown mass is garden_plaster at z=41.90
+  (dist 13.32 m from atrium_centre), behind it wing 1's cream
+  walls at z=44.90 / 45.10 / 47.80.
+- **Wall-face check**: the south wall's north face EXISTS
+  (garden_plaster north-facing area 121.5 m² at z=42) — it is not
+  a missing face. The wall is two coincident walls at z=42
+  (wing 0's sage garden_plaster + wing 1's cream wall plaster),
+  both with north faces at z=41.90.
+- **Pixel colour**: the brown mass up close is (64,32,16) — very
+  dark warm brown, red-dominant. No plaster colour (sage b5bfa4 /
+  cream d9d2bf) renders that way even in shadow (sage stays
+  greenish); the mass matches no shell material.
+- **Green boxes**: the left one lies on the ray to the Flopsi
+  stone toro lantern (JapaneseTheme, at (-20.5, 38.8)) but it
+  survives hiding JapaneseTheme, so it is not that lamp; the
+  right one is unidentified. Their olive colour (96,96,48)
+  matches the window grasses / bamboo, not a wall.
+- **Inventory** (`tests/test_bigmesh.gd`, 107 meshes > 1.5 m in
+  the court): the only big court objects are the shell (whole-wing
+  by design), WoodlandGround, the atrium panel/beams (18 m, y 4.13–
+  4.45), the bridge (12 m, y 2.35–3.05), the stairs, the pond
+  water (6.8 m) and the canopy (2.5 m). No single mesh matches a
+  10 m-wide, 4.5 m-tall brown mass or a pale-green box.
+
+CONCLUSION: no guilty mesh exists by the "hiding it removes the
+fault AND its numbers explain it" rule, so there is NO small fix
+for the brown mass / green boxes in this run — the cause is a
+rendering/material issue at the shared wing boundary (two
+coincident walls at z=42) and/or a GLB material issue, and the fix
+is a rebuild of the wing-boundary wall handling + a material audit
+of the atrium/theme GLBs. That is a LARGE fix: STOP at diagnosis.
+The proposed fix for a future run: build ONE shared wall at each
+wing boundary (do not build both wings' walls on the same plane),
+and audit the StoneLamp / theme GLB materials for the green boxes.
+Pro's playtest on NVK remains the final check — llvmpipe cannot
+see what NVK sees.
+
+What this run DID fix (small, testable, in the zip): the
+waterfalls now read as water (3 thin streams, alpha 0.50,
+emission 0.35, not a glowing slab), the crystals are 6-sided
+tapered shards (not 4-sided bars), and the atrium has a shallow
+coffered dome rosette (3 rings x 8 segments + 8 ribs) with a
+downward oculus SpotLight over the pond — the Pantheon feeling in
+clean low-poly (a few hundred tris, no scan, no photoreal).
+Plus 120 FPS (setting + performance preset + counter) and
+festival clothes (see §11.9–11.10).
+
+### 11.9 120 FPS (Phase 3 fix run)
+Settings → Display → "FPS limit": 30 / 60 / 120 / Unlimited
+(0), default 60, saved, applied via Engine.max_fps. Old saves
+migrate once (bool true → 60, false → Unlimited). When 120 is
+selected the game applies a DERIVED performance preset only:
+render scale ≤ 0.85, MSAA ≤ 2, SSAO off, per-spot shadow maps off
+(sun shadow stays), gate petals 90 → 45, atrium petals 70 → 35.
+Stored settings are never rewritten — leaving 120 restores them
+exactly. FPS counter: small bottom-left label, on when
+"Show FPS counter" is set or automatically while 120 is selected;
+F9 latches it. HONESTY: headless llvmpipe cannot measure real FPS
+on NVK — the setting + counter are verified, the game reaching
+120 on Pro's laptop is NOT claimed; Pro's playtest with the
+counter is the verification. Turn VSync OFF to reach 120 (with
+VSync on the cap follows the display); VSync is not auto-changed.
+
+### 11.10 Festival clothes (Phase 3 fix run)
+Route 2 (GDScript-built on the GLB skeletons — the
+CharacterCreator garment library has no yukata/kimono/happi).
+Male: indigo happi coat (white crest, gold hem) + ivory hachimaki
++ dark indigo pants + wooden geta. Female: sakura-pink floral
+yukata + indigo obi with gold-trimmed back bow + gold/pink
+kanzashi + wooden geta. Master-spec palette. The original
+Cloth_* meshes are hidden and rigid festival pieces ride the
+skeleton bones (BoneAttachment3D). The GDScript fallback
+characters wear the same festival clothes. Heights stay 1.78 /
+1.68 m, walk/run clips and emotes (G/X/R/I) still work.

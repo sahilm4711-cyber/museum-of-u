@@ -195,20 +195,32 @@ func _tree() -> void:
 		root.rotation.y = -a
 
 func _waterfalls() -> void:
-	# Two small waterfalls feeding the pond: translucent midnight-blue
-	# ribbons falling from a stone lip into the water (north + east).
-	var water := _mat(Color("2e6f8e"), 0.1, Color("6fd3f2"), 0.55)
+	# Two small waterfalls feeding the pond: three thin translucent
+	# midnight-blue streams falling from a stone lip into the water
+	# (north + east). The old single 0.9 m-wide ribbon (alpha 0.75,
+	# emission 0.55) read as a glowing cyan slab / photo frame, not
+	# water — narrow streams with lower alpha + emission read as
+	# falling water. No alpha mesh is used for the shaft (see
+	# _skylight: alpha falls back to opaque white on some drivers).
+	var water := _mat(Color("2e6f8e"), 0.1, Color("6fd3f2"), 0.35)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water.albedo_color = Color(0.18, 0.44, 0.56, 0.75)
+	water.albedo_color = Color(0.18, 0.44, 0.56, 0.5)
 	var stone := _mat(Color("8a8580"), 0.9)
+	var stream_idx := 0
 	for spot in [Vector3(CENTRE.x, 0, CENTRE.z - POND_RADIUS - 0.9), Vector3(CENTRE.x + POND_RADIUS + 0.9, 0, CENTRE.z)]:
 		# Stone lip the water pours over.
 		_box(self, spot + Vector3(0, 1.15, 0), Vector3(1.2, 0.3, 0.5), stone)
 		_box(self, spot + Vector3(-0.7, 0.6, 0), Vector3(0.25, 1.2, 0.5), stone)
 		_box(self, spot + Vector3(0.7, 0.6, 0), Vector3(0.25, 1.2, 0.5), stone)
-		# The falling ribbon (a thin tall box, slightly tilted).
-		var fall := _box(self, spot + Vector3(0, 0.6, 0), Vector3(0.9, 1.15, 0.06), water)
-		fall.rotation.x = 0.08
+		# Three thin falling streams (0.12 m wide, 0.15 m apart),
+		# each slightly tilted, so the fall reads as water.
+		# Unique names: Godot renames duplicate siblings, so the
+		# test counts by the "WaterfallStream_*" pattern.
+		for k in [-1, 0, 1]:
+			var fall := _box(self, spot + Vector3(float(k) * 0.3, 0.6, 0), Vector3(0.12, 1.15, 0.05), water)
+			fall.rotation.x = 0.08
+			fall.name = "WaterfallStream_%d" % stream_idx
+			stream_idx += 1
 
 func _floating_lanterns() -> void:
 	var paper := _mat(Color("ffd9a0"), 0.6, Color("ffbe6e"), 1.2)
@@ -233,12 +245,15 @@ func _floating_lanterns() -> void:
 
 func _crystals() -> void:
 	# Crystal cyan shards around the pond edge (selective magic only).
+	# Six-sided TAPERED shards (wide base, sharp point) — the old
+	# 4-sided straight cylinders read as flat glowing bars / frames.
 	var crystal := _mat(Color("7fe3f0"), 0.15, Color("4fd8e8"), 0.9)
 	for i in 5:
 		var a := TAU * float(i) / 5.0 + 0.9
 		var at := CENTRE + Vector3(cos(a) * (POND_RADIUS + 0.9), 0, sin(a) * (POND_RADIUS + 0.9))
 		var h := 0.5 + float(i % 3) * 0.25
-		var shard := _cyl(self, at + Vector3(0, h * 0.5, 0), 0.14, h, crystal, 4)
+		var shard := _shard(self, at + Vector3(0, h * 0.5, 0), 0.14, h, crystal)
+		shard.name = "CrystalShard_%d" % i
 		shard.rotation = Vector3(0.12 * float(i % 2), a, 0.15 * float((i + 1) % 2))
 		# Reveal: each shard starts 0.5 m toward the pond centre and
 		# slides out to its final spot (a short horizontal travel, so it
@@ -246,6 +261,21 @@ func _crystals() -> void:
 		var dir := Vector3(cos(a), 0, sin(a))
 		_reveal_items.append({"node": shard, "final": shard.position, "start": shard.position - dir * CRYSTAL_SLIDE})
 		shard.position = shard.position - dir * CRYSTAL_SLIDE
+
+## A pointed crystal shard: a 6-sided cylinder tapering from a wide
+## base to a sharp tip, so it reads as a crystal, not a flat bar.
+func _shard(parent: Node3D, at: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.02
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 6
+	instance.mesh = cyl
+	instance.material_override = mat
+	instance.position = at
+	parent.add_child(instance)
+	return instance
 
 func _skylight() -> void:
 	# Small skylight panel set into the beamed ceiling (see _ceiling),
@@ -262,6 +292,39 @@ func _skylight() -> void:
 	light.light_energy = 0.8
 	light.omni_range = 7.0
 	add_child(light)
+	# Oculus shaft (Pantheon feeling, low-poly): a real SpotLight
+	# shining straight down from the skylight onto the pond/tree —
+	# no translucent shaft mesh (alpha falls back to opaque white
+	# on some drivers, see the removed cylinder above). The spot
+	# pools warm light on the water + tree and throws the tree's
+	# shadow outward, so standing in the atrium reads as standing
+	# under a dome with light falling in the centre.
+	var oculus := SpotLight3D.new()
+	oculus.position = CENTRE + Vector3(0, 4.3, 0)
+	oculus.rotation.x = -PI * 0.5
+	oculus.light_color = Color("fff2d8")
+	oculus.light_energy = 2.0
+	oculus.spot_range = 8.0
+	oculus.spot_angle = 35.0
+	oculus.shadow_enabled = true
+	add_child(oculus)
+
+## One octagonal coffer ring (8 chord boxes) around a centre point,
+## used for the shallow dome rosette. `trim` is the thin gold edge
+## on each chord's outer face. Names are unique (ring*8+i) so the
+## test can count them by the "DomeCoffer_*" pattern.
+func _coffer_ring(parent: Node3D, centre: Vector3, radius: float, mat: Material, trim: Material, ring: int) -> void:
+	var chord := 2.0 * radius * sin(PI / 8.0)
+	for i in 8:
+		var a := TAU * float(i) / 8.0 + PI / 8.0
+		var dir := Vector3(cos(a), 0, sin(a))
+		var at := centre + dir * radius
+		var seg := _box(parent, at, Vector3(chord, 0.06, 0.5), mat)
+		seg.rotation.y = -a + PI * 0.5
+		seg.name = "DomeCoffer_%d" % (ring * 8 + i)
+		var edge := _box(parent, at + dir * 0.26, Vector3(chord, 0.07, 0.06), trim)
+		edge.rotation.y = -a + PI * 0.5
+		edge.name = "DomeCofferTrim_%d" % (ring * 8 + i)
 
 func _stairs_and_bridge() -> void:
 	var wood := _mat(Color("7a5a38"), 0.8)
@@ -338,6 +401,25 @@ func _ceiling() -> void:
 	_box(self, Vector3(-15, 4.45, 31), Vector3(18, 0.1, 18), plaster)
 	for z in [23.0, 27.0, 31.0, 35.0, 39.0]:
 		_box(self, Vector3(-15, 4.28, z), Vector3(18, 0.3, 0.3), beam_wood)
+	# Pantheon feeling, low-poly (no scan, no photoreal): a shallow
+	# coffered dome rosette around the skylight, centred over the
+	# pond/tree. Three octagonal rings step up 0.07 m each (r 1.9 /
+	# 2.6 / 3.3 m) with 8 gold-trimmed radial ribs — from the floor
+	# it reads as a dome with a coffered pattern and circular
+	# symmetry, the pond + tree + lanterns radiating from its centre.
+	# The rings sit at/below the panel (y 4.45) so they are visible
+	# from the floor; nothing here uses alpha (see _skylight).
+	var ivory := _mat(Color("f2ead8"), 0.9)
+	var gold_trim := _mat(Color("d4af37"), 0.4, Color("ffdf80"), 0.15)
+	for ring in 3:
+		var r := 1.9 + float(ring) * 0.7
+		var y := 4.45 + float(ring) * 0.07
+		_coffer_ring(self, CENTRE + Vector3(0, y, 0), r, ivory, gold_trim, ring)
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		var dir := Vector3(cos(a), 0, sin(a))
+		var rib := _box(self, CENTRE + Vector3(0, 4.44, 0) + dir * 2.6, Vector3(0.12, 0.05, 1.9), gold_trim)
+		rib.rotation.y = -a + PI * 0.5
 	# Warm light over the bridge / north end: the court's north end
 	# (bridge + north wall) sat in deep shadow and read as one flat
 	# dark-brown mass. This fills it so the wood reads as wood.
@@ -351,7 +433,10 @@ func _ceiling() -> void:
 func _orbiting_petals() -> void:
 	_petals = GPUParticles3D.new()
 	_petals.name = "AtriumPetals"
-	_petals.amount = 70
+	# 120 FPS mode halves the orbiting petals (derived override — the
+	# stored settings are untouched and the full count comes back
+	# when the limit leaves 120).
+	_petals.amount = 35 if GameSettings.fps_120_active() else 70
 	_petals.lifetime = 8.0
 	_petals.preprocess = 8.0
 	_petals.explosiveness = 0.0

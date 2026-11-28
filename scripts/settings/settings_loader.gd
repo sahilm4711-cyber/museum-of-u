@@ -29,6 +29,16 @@ static func default_path(executable: String, source_run: bool, project_dir: Stri
 
 # Version-one snapshots included settings for rooms outside the museum.
 static func migrate(raw: Dictionary) -> Dictionary:
+	# Old saves stored the cap as a bool (true = capped at 60,
+	# false = unlimited). Convert once to the new fps_limit choice;
+	# the old key is dropped so validate() never warns about it.
+	# A save that already has fps_limit keeps it (it wins).
+	if raw.get("display") is Dictionary:
+		var display: Dictionary = raw.display
+		if display.has("fps_cap_enabled"):
+			if not display.has("fps_limit"):
+				Schema.put(raw, "display.fps_limit", 60 if bool(display.fps_cap_enabled) else 0)
+			display.erase("fps_cap_enabled")
 	if raw.get("schema_version") != 1: return raw
 	var result := supported_fields(raw, Schema.defaults())
 	if raw.get("diagnostics") is Dictionary:

@@ -1029,3 +1029,51 @@ seed 1930, male) prove:
     the entrance, buttons, canopy, skylight, railing, TV probe,
     sensitivity, and Phase 3 realms ARE fixed/built, but the
     court brown wall + green boxes need one more round.**
+
+## What the Phase 3 fix run changes (2026-11-28, court diagnosis + 120 FPS + festival clothes + atrium)
+Court diagnosis: the targeted elimination + raycast are DONE (see
+docs/JAPANESE_GRAPHICS.md §11.8). The brown mass / green boxes are
+NOT a misplaced mesh — no mesh exists in the court interior, and
+the faults survive hiding every candidate group (all shell, all
+four non-shell groups, both plasters, WoodlandGround, trim, brass,
+bronze, cornice, uprights, glass). The only surface at the faults'
+location is the south wall (garden_plaster, z=41.90) with wing 1's
+coincident cream wall behind it; the wall's north face exists
+(121.5 m^2). There is NO small fix for the brown mass / green
+boxes in this run — the cause is a rendering/material issue at the
+shared wing boundary and the fix is a LARGE rebuild of the
+wing-boundary wall handling + a GLB material audit. STOP at
+diagnosis for the court faults; the proposed fix is recorded in
+§11.8. **Pro should still NOT expect the court brown mass /
+green boxes to be gone after this zip.**
+
+What this run DOES deliver (all small, tested, in the zip):
+- Waterfalls read as water (3 thin streams each, alpha 0.50,
+  emission 0.35 — not a glowing cyan slab / frame).
+- Crystals are 6-sided tapered shards (not 4-sided flat bars).
+- Atrium coffered dome rosette (3 rings x 8 segments + 8 ribs)
+  + downward oculus SpotLight over the pond — the Pantheon
+  feeling in clean low-poly (no scan, no photoreal, a few
+  hundred tris). The Capitoline courtyard layout is the guide
+  for the court: open centre (pond + tree as the single focal
+  point), exhibits at the edges/walls — no house model was added
+  (Pro: "muze ghar nahi dalna hai").
+- 120 FPS: Settings → Display → FPS limit 30/60/120/Unlimited,
+  default 60, old saves migrate (bool → choice); 120 mode applies
+  a derived preset only (render scale ≤ 0.85, MSAA ≤ 2, SSAO off,
+  spot shadow maps off, gate petals 90→45, atrium petals 70→35;
+  stored settings untouched). FPS counter (bottom-left, auto-on
+  at 120, F9 latch). VSync must be OFF to reach 120 (not
+  auto-changed). llvmpipe cannot prove 120 on NVK — Pro's
+  playtest with the counter is the verification.
+- Festival clothes (Route 2, GDScript on GLB skeletons): male
+  indigo happi + hachimaki + geta; female sakura yukata + indigo
+  obi + kanzashi + geta; fallback characters match; heights
+  1.78/1.68 m, walk/run/emotes unchanged.
+- Diagnostic harness kept in the work copy (not all shipped):
+  museum_geometry.gd now tags each merged shell mesh
+  ("Shell_<key>", meta diag_material_key, groups diag_shell /
+  diag_shell_<key>) — invisible in play, lets future diagnosis
+  hide shell pieces by material. tests/test_phase3.gd gains
+  Part 5 (south-wall face, photo-frame surface, waterfall,
+  crystal, dome checks).

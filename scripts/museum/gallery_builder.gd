@@ -978,7 +978,11 @@ func spot(at: Vector3, target: Vector3, shadows: bool, support_height: float, be
 	light.rotation=Transform3D.IDENTITY.looking_at(target-at).basis.get_euler()
 	light.light_color=color; light.light_energy=energy
 	light.spot_range=12; light.spot_angle=beam_angle; light.spot_attenuation=.72
-	light.shadow_enabled=shadows and bool(GameSettings.value("lighting.shadows_enabled"))
+	# 120 FPS mode drops the per-spot shadow maps (5 per wing — the
+	# biggest shadow cost after the sun, which keeps its one map).
+	# Derived override only: the stored lighting.shadows_enabled
+	# value is untouched and comes back when the limit leaves 120.
+	light.shadow_enabled=shadows and bool(GameSettings.value("lighting.shadows_enabled")) and not GameSettings.fps_120_active()
 	light.shadow_bias=.05; light.shadow_normal_bias=.25; light.shadow_blur=1.5
 	light.distance_fade_enabled=true; light.distance_fade_begin=20; light.distance_fade_length=8; light.distance_fade_shadow=18
 	light.add_to_group("museum_accent_lights")

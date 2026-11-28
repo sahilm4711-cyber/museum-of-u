@@ -223,6 +223,53 @@ func axis_face(poly: Array, axis: int, value: float, direction: float, material:
 		exposed.append({"axis":axis,"value":value,"direction":direction,"polygon":part,"material":material})
 		emit(points,normal,material)
 
+## Stable human-readable key for a merged-shell material, used to tag
+## the merged meshes so a fault can be traced to its exact material
+## (and hidden by key in the render harness). ShaderMaterials are
+## keyed by shader path + all shader parameters; standard materials
+## by albedo / roughness / emission / transparency.
+static func material_key(material: Material) -> String:
+	if material is ShaderMaterial:
+		var sm := material as ShaderMaterial
+		var parts: Array[String] = []
+		var shader_path := "noshader"
+		if sm.shader != null:
+			shader_path = sm.shader.resource_path.get_file().replace(".gdshader", "")
+		parts.append(shader_path)
+		if sm.shader != null:
+			for p in sm.shader.get_shader_uniform_list():
+				var pname: String = p["name"]
+				var value = sm.get_shader_parameter(pname)
+				if value is Texture2D:
+					parts.append(pname + "=" + (value as Texture2D).resource_path.get_file())
+				elif value is Color:
+					parts.append(pname + "=" + (value as Color).to_html())
+				elif value is Vector2 or value is Vector3 or value is Vector4:
+					parts.append(pname + "=" + str(value))
+				else:
+					parts.append(pname + "=" + str(value))
+		return _sanitize_key("_".join(parts))
+	if material is StandardMaterial3D:
+		var std := material as StandardMaterial3D
+		var key := "std_" + std.albedo_color.to_html() + "_r" + str(snappedf(std.roughness, 0.01))
+		if std.emission_enabled:
+			key += "_em" + std.emission.to_html()
+		if std.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			key += "_alpha"
+		if std.albedo_texture != null:
+			key += "_" + std.albedo_texture.resource_path.get_file()
+		return _sanitize_key(key)
+	return "mat_" + str(material.get_instance_id())
+
+## Node names / group names cannot contain '/' (path separator) or
+## other punctuation, so strip the key down to safe characters.
+static func _sanitize_key(raw: String) -> String:
+	var out := ""
+	for ch in raw:
+		var ok := (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9") or ch == "_" or ch == "-" or ch == "."
+		out += ch if ok else "_"
+	return out
+
 func build(parent: Node3D) -> void:
 	clip_join_solids()
 	for index in solids.size():
@@ -258,6 +305,14 @@ func build(parent: Node3D) -> void:
 		tool.generate_tangents()
 		var instance:=MeshInstance3D.new()
 		instance.mesh=tool.commit()
+		# Tag the merged shell mesh with its material key so a
+		# render fault can be traced (and hidden) by material.
+		# Invisible in normal play: name + groups + meta only.
+		var shell_key := material_key(material)
+		instance.name = "Shell_" + shell_key
+		instance.set_meta("diag_material_key", shell_key)
+		instance.add_to_group("diag_shell")
+		instance.add_to_group("diag_shell_" + shell_key)
 		if material is StandardMaterial3D and material.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(instance)
