@@ -702,7 +702,7 @@ func apply_live(settings: Dictionary) -> void:
 	get_node("/root/LaunchSettings")._setup_audio_buses()
 	if not is_instance_valid(world): return
 	var player=world.get_node("Player")
-	player.mouse_sensitivity=settings.player.camera.sensitivity
+	player.refresh_sensitivity()
 	player.invert_y=settings.player.camera.invert_y
 	player.bob_amplitude=settings.player.camera.bob_amplitude
 	player.bob_frequency=settings.player.camera.bob_frequency
@@ -889,6 +889,27 @@ func switch_tab(direction: int) -> bool:
 	settings_category=categories[posmod(categories.find(settings_category)+direction,categories.size())]
 	settings_page()
 	return true
+
+func set_sensitivity_preset(preset: String) -> void:
+	# Persist the mouse-sensitivity preset (Normal / High, H key) to
+	# user://preferences.json and apply it live. Set once, it survives
+	# restarts and re-exports: the file is read at startup and the
+	# preset is applied by player.refresh_sensitivity().
+	if preset != "normal" and preset != "high":
+		return
+	var next: Dictionary = Model.select(GameSettings.snapshot(), Model.GALLERY_TABS)
+	SettingsSchema.put(next, "player.camera.sensitivity_preset", preset)
+	var problem := Store.write_json(preferences_path + ".tmp", next)
+	if not problem.is_empty():
+		notice(problem)
+		return
+	if DirAccess.rename_absolute(preferences_path + ".tmp", preferences_path) != OK:
+		notice("Could not save settings")
+		return
+	preferences = next
+	GameSettings.presentation(preferences)
+	if is_instance_valid(world):
+		world.get_node("Player").refresh_sensitivity()
 
 func autosave_settings() -> bool:
 	autosettings_delay=0

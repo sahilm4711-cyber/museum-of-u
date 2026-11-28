@@ -219,9 +219,16 @@ func _rebuild() -> void:
 	# Gate (on its platform, under the grand torii) and the Heart of
 	# Sakura (clear floor just north of the atrium pond, not in the
 	# water). Gold border marks them as special destinations.
+	# Phase 3 — the five themed floors (realms): one gold button each,
+	# teleporting to a clear viewing spot in front of that realm.
 	for dest in [
 		{"name": "Eternal Gate", "at": Vector2(0, -8), "target": Vector3(0, 0.34, -8)},
 		{"name": "Heart of Sakura", "at": Vector2(-13, 28.5), "target": Vector3(-13, 0.04, 28.5)},
+		{"name": "Ancient Japan", "at": Vector2(2.5, 12), "target": Vector3(2.5, 0.04, 12)},
+		{"name": "Living Art", "at": Vector2(-19, 6), "target": Vector3(-19, 0.04, 6)},
+		{"name": "Traditions", "at": Vector2(5, 33), "target": Vector3(5, 0.04, 33)},
+		{"name": "Enchanted Garden", "at": Vector2(-20, 36), "target": Vector3(-20, 0.04, 36)},
+		{"name": "Celestial Realm", "at": Vector2(8, -10), "target": Vector3(8, 0.04, -10)},
 	]:
 		var gpos: Vector2 = _global_point(_wing, dest.at)
 		var spos := _to_screen(gpos)

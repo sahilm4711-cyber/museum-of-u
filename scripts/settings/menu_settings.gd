@@ -66,6 +66,7 @@ static func label(path: String) -> String:
 		"lighting.shadows_enabled":"Shadows", "environment.ssao.enabled":"Ambient occlusion", "environment.fog.enabled":"Distance haze",
 		"render.scale":"Render scale", "render.mesh_lod_threshold":"Geometry simplification", "render.fxaa":"FXAA", "render.msaa":"MSAA",
 		"player.camera.fov_degrees":"Field of view", "player.camera.sensitivity":"Mouse sensitivity",
+		"player.camera.sensitivity_preset":"Mouse sensitivity preset",
 		"player.camera.invert_y":"Invert vertical look", "player.camera.bob_amplitude":"Head bob amount", "player.camera.bob_frequency":"Head bob frequency",
 		"ui.show_controls_guide":"Show control hints"}
 	return labels.get(path, path.get_slice(".", 1).capitalize())
@@ -79,5 +80,5 @@ static func quality_fields() -> Array:
 
 static func basic(path: String) -> bool:
 	return path in ["display.resolution", "display.window_mode", "display.vsync", "display.fps_cap_enabled", "render.scale",
-		"lighting.shadows_enabled", "player.camera.sensitivity", "player.camera.invert_y", "player.camera.fov_degrees",
+		"lighting.shadows_enabled", "player.camera.sensitivity", "player.camera.sensitivity_preset", "player.camera.invert_y", "player.camera.fov_degrees",
 		"player.camera.bob_amplitude", "ui.show_controls_guide"] or path in GALLERY_AUDIO

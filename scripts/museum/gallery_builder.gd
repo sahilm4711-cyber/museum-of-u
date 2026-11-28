@@ -76,7 +76,14 @@ func _init() -> void:
 	clay = wall.duplicate()
 	clay.set_shader_parameter("plaster_color", Color("ad6e55"))
 	garden_plaster = wall.duplicate()
-	garden_plaster.set_shader_parameter("plaster_color", Color("717c6a"))
+	# Pale warm sage. NOTE (Phase 3): this was suspected to be the
+	# pale-green BOXES on the Garden Lounge's exterior walls, and it
+	# was briefly changed to the museum cream ("d9d2bf") — but a
+	# clean re-export + re-render proved the green boxes persist
+	# with the cream colour, so garden_plaster is NOT their cause
+	# and the sage is restored. The green boxes + brown wall are in
+	# the base merged geometry (builder wing shell), not here.
+	garden_plaster.set_shader_parameter("plaster_color", Color("b5bfa4"))
 	annex_plaster = wall.duplicate()
 	utility_tile.shader = preload("res://assets/shaders/museum_service_tile.gdshader")
 	marble=ShaderMaterial.new()
@@ -147,6 +154,55 @@ func bench(at: Vector3, target: Vector3, subject: String) -> void:
 	model.add_to_group("museum_benches")
 	model.set_meta("view_target",target)
 	model.set_meta("view_subject",subject)
+
+func court_bench(at: Vector3, target: Vector3, subject: String) -> void:
+	# GDScript-built wooden bench for the court (replaces the
+	# carved_bench GLB there). The GLB is one flat 2.45 x 1.28 m
+	# "painted wooden sofa" whose washed-out grey texture (avg
+	# 126,121,115) has almost no detail at room scale — under the
+	# atrium light it reads as a giant flat pale-green/tan BOX, and
+	# four of them flank the approach path, so they dominate the view
+	# (verified by elimination: hiding the sofa meshes removes the
+	# boxes; hiding plants/theme/atrium/magnolia does not). A bench
+	# built from a seat + legs + backrest + arms, in warm cedar, reads
+	# as furniture, not a slab. Same group + metas as bench().
+	var direction := target - at
+	var yaw := snappedf(atan2(direction.x, direction.z), PI / 2)
+	var seat_mat := material(Color("9c6b3f"))
+	var dark_mat := material(Color("5a3d22"))
+	var node := Node3D.new()
+	node.position = at
+	node.rotation.y = yaw
+	wing.add_child(node)
+	node.add_to_group("museum_benches")
+	node.set_meta("view_target", target)
+	node.set_meta("view_subject", subject)
+	node.set_meta("museum_asset_id", "court_bench")
+	# Seat slab + backrest + 2 leg panels + 2 armrests.
+	_court_bench_box(node, Vector3(0, 0.45, 0), Vector3(1.8, 0.08, 0.5), seat_mat)
+	_court_bench_box(node, Vector3(0, 0.75, -0.24), Vector3(1.8, 0.6, 0.06), dark_mat)
+	_court_bench_box(node, Vector3(-0.8, 0.2, 0), Vector3(0.08, 0.4, 0.45), dark_mat)
+	_court_bench_box(node, Vector3(0.8, 0.2, 0), Vector3(0.08, 0.4, 0.45), dark_mat)
+	_court_bench_box(node, Vector3(-0.86, 0.62, 0), Vector3(0.08, 0.08, 0.5), seat_mat)
+	_court_bench_box(node, Vector3(0.86, 0.62, 0), Vector3(0.08, 0.08, 0.5), seat_mat)
+	# Collider so the player cannot walk through it.
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = Vector3(1.8, 1.05, 0.55)
+	shape.shape = box_shape
+	shape.position = Vector3(0, 0.52, 0)
+	body.add_child(shape)
+	node.add_child(body)
+
+func _court_bench_box(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void:
+	var instance := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	instance.mesh = box
+	instance.material_override = mat
+	instance.position = at
+	parent.add_child(instance)
 
 func exhibit(id: String, at: Vector3, size: Vector3, scale_value: float, target: Vector3, front_yaw := 0.0) -> void:
 	var toe := .065
@@ -535,20 +591,24 @@ func furnishings(index: int, seed_value: int) -> void:
 		exhibit(item[1],item[0],Vector3(.8,1,.8),item[2],item[0]+Vector3.FORWARD)
 	exhibit("alba_ceramics",Vector3(3.5,0,27.0),Vector3(1.6,.85,1.6),1.0,Vector3(0,0,27.0))
 	# This entire connecting court is devoted to seating and planting, without pictures or plinths.
-	var center:=Vector3(-15,0,30)
+	# The benches face the atrium pond / sakura tree (-15, 33), the
+	# court's single tree. The old court magnolia (at -15, 30, right
+	# on the approach path) is REMOVED: even at 0.7 scale its giant
+	# leaves filled the screen and the TPP camera clipped into its
+	# foliage, and it crowded the atrium canopy only 3 m away. Its
+	# soil bed + white edging planter go with it. Nothing reads
+	# tree_center / museum_court_trees elsewhere, so removing it is
+	# safe. The pond island + sakura tree (sakura_atrium.gd) is now
+	# the court's centrepiece.
+	var pond_center := Vector3(-15, 0, 33)
 	for at in [Vector3(-21,0,27),Vector3(-9,0,27),Vector3(-15,0,37),Vector3(-12,0,21)]:
-		bench(at,center+Vector3.UP*2,"tree")
+		court_bench(at,pond_center+Vector3.UP*2,"tree")
 	var plants: Array=[Vector3(-8.5,0,33),Vector3(-4.5,0,16.8),Vector3(-19.5,0,34.5),
 		Vector3(-19.5,0,21),Vector3(-8,0,21),Vector3(-8,0,24),Vector3(-22,0,32.2),
 		Vector3(-22,0,30.5),Vector3(-22,0,34),Vector3(-19.5,0,40),Vector3(-8,0,40),
 		Vector3(-8,0,36),Vector3(-19,0,37),Vector3(-19.5,0,24),Vector3(-11,0,40)]
 	for i in plants.size(): prop(["calathea_plant","potted_plant_02","monstera_plant","potted_plant_01"][i%4],plants[i])
-	box(center+Vector3.UP*.17,Vector3(3.4,.34,3.4),soil)
-	for x in [-1.775,1.775]: box(center+Vector3(x,.225,0),Vector3(.15,.45,3.7),white)
-	for z in [-1.775,1.775]: box(center+Vector3(0,.225,z),Vector3(3.4,.45,.15),white)
-	var tree:=prop("court_magnolia" if index%2==0 else "court_palm",center+Vector3.UP*.08)
-	tree.add_to_group("museum_court_trees"); tree.set_meta("soil_height",.34)
-	wing.set_meta("tree_center",center)
+	wing.set_meta("tree_center",pond_center)
 
 func collect_photo_obstacles() -> void:
 	for model in wing.get_children():
@@ -790,6 +850,17 @@ func install_tvs() -> void:
 	for spec in specs:
 		var spot := _find_tv_spot(spec.room)
 		if spot.is_empty():
+			# Fallback: the photo-frame check is the strictest, and a
+			# frame is movable while a wall is not. With many photos
+			# (259 on Kali vs 21 in the editor) room 0's slots fill to
+			# capacity and a frame can block every TV stretch — that is
+			# why the Reception TV is skipped on Kali but not in the
+			# editor. Retry without the frame check and drop any frame
+			# that would hang under the TV.
+			spot = _find_tv_spot(spec.room, true)
+			if not spot.is_empty():
+				_clear_tv_slots(spot)
+		if spot.is_empty():
 			push_warning("MuseumTV: no free wall in room %d, skipping %s" % [spec.room, spec.title])
 			continue
 		var tv := TV.new()
@@ -801,7 +872,7 @@ func install_tvs() -> void:
 ## with standing room in front and a clear view (same checks the photo
 ## slots use, plus a partition check). Prefers the spot nearest the
 ## room's centre, so the TV sits mid-wall instead of in a corner.
-func _find_tv_spot(room_id: int) -> Dictionary:
+func _find_tv_spot(room_id: int, ignore_slots := false) -> Dictionary:
 	var room_center := Vector3.ZERO
 	var rect_count := 0
 	for rect: Rect2 in plan.rooms[room_id].rects:
@@ -822,7 +893,7 @@ func _find_tv_spot(room_id: int) -> Dictionary:
 				continue
 			var center := (span.x + span.y) * 0.5
 			var at := edge_point(edge, center, TV_CENTER_Y) + Vector3(edge.inward) * .12
-			if not _tv_clear_of_slots(edge, center):
+			if not ignore_slots and not _tv_clear_of_slots(edge, center):
 				continue
 			if not clear_photo_view(at, edge.inward, TV_WIDTH, room_id):
 				continue
@@ -831,8 +902,26 @@ func _find_tv_spot(room_id: int) -> Dictionary:
 			var score := -at.distance_squared_to(room_center)
 			if score > best_score:
 				best_score = score
-				best = {"at": at, "yaw": atan2(edge.inward.x, edge.inward.z)}
+				best = {"at": at, "yaw": atan2(edge.inward.x, edge.inward.z), "edge": edge, "center": center}
 	return best
+
+## Drop every photo slot that would hang under a TV placed by the
+## fallback search (same wall, overlapping the TV's footprint).
+func _clear_tv_slots(spot: Dictionary) -> void:
+	var edge: Dictionary = spot.edge
+	var center: float = spot.center
+	var kept: Array[Dictionary] = []
+	for slot in slots:
+		var at: Vector3 = slot.at
+		var on_wall := absf(at.x - edge.value) < 0.3 if edge.axis == 0 else absf(at.z - edge.value) < 0.3
+		if not on_wall:
+			kept.append(slot)
+			continue
+		var along: float = at.z if edge.axis == 0 else at.x
+		if absf(along - center) < (TV_WIDTH + float(slot.max_width)) * 0.5 + 0.3:
+			continue
+		kept.append(slot)
+	slots = kept
 
 ## No photo frame may hang where the TV goes: the TV's width plus a
 ## frame's width plus a gap, measured along the same wall.
@@ -950,6 +1039,10 @@ func build(index: int, seed_value: int, sun_direction: Vector3) -> Node3D:
 	preload("res://scripts/museum/celestial_temple.gd").install(wing, plan)
 	preload("res://scripts/museum/garden_birds.gd").install(wing, plan)
 	preload("res://scripts/museum/garden_insects.gd").install(wing, plan)
+	# Phase 3 — the five themed floors (realms). Gated by its own
+	# ENABLED flag; installed last so it layers onto the theme +
+	# atrium without disturbing them.
+	preload("res://scripts/museum/realms.gd").install(wing, plan)
 	wing.set_meta("geometry",geometry); wing.set_meta("plan",plan); wing.set_meta("photo_slots",slots)
 	wing.set_meta("layout_variant",plan.variant)
 	wing.set_meta("window_count",plan.windows.size())

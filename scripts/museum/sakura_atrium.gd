@@ -139,6 +139,7 @@ func _build() -> void:
 	_skylight()
 	_stairs_and_bridge()
 	_orbiting_petals()
+	_ceiling()
 
 func _pond() -> void:
 	var stone := _mat(Color("8a8580"), 0.9)
@@ -157,8 +158,10 @@ func _pond() -> void:
 
 func _tree() -> void:
 	var bark := _mat(Color("4a3226"), 0.9)
-	var blossom := _mat(Color("f4a7c3"), 0.85, Color("ff9ec7"), 0.25)
-	var blossom_deep := _mat(Color("e87ea8"), 0.85, Color("ff8fb8"), 0.2)
+	# Canopy emission kept low (0.12/0.10): the old 0.25/0.20 glow made
+	# the crown read as one flat pink blob instead of blossom.
+	var blossom := _mat(Color("f4a7c3"), 0.85, Color("ff9ec7"), 0.12)
+	var blossom_deep := _mat(Color("e87ea8"), 0.85, Color("ff8fb8"), 0.10)
 	var jade := _mat(Color("2e8b6a"), 0.5, Color("7fe0b0"), 0.9)
 	var gold := _mat(Color("d4af37"), 0.4, Color("ffdf80"), 0.5)
 	var base := CENTRE + Vector3(0, 0.4, 0)
@@ -172,15 +175,17 @@ func _tree() -> void:
 		var dir := Vector3(cos(a), 0.55, sin(a)).normalized()
 		var branch := _cyl(self, base + Vector3(0.3, 3.1, 0.1) + dir * 0.8, 0.09, 1.7, bark, 8)
 		branch.rotation = Vector3(dir.z * 1.1, 0, -dir.x * 1.1)
-	# Blossom canopy: clustered spheres, pink, just under the 4.5 m ceiling.
-	# (Canopy centre y is absolute above CENTRE: 3.5 + 0.93 half-height
-	# = 4.43 top, clear of the 4.5 m ceiling. An earlier draft added
-	# base.y twice and poked 0.5 m through the ceiling — fixed here.)
-	_sphere(self, CENTRE + Vector3(0, 3.5, 0), 1.5, blossom, 0.62)
-	_sphere(self, CENTRE + Vector3(1.1, 3.25, 0.4), 1.0, blossom_deep, 0.6)
-	_sphere(self, CENTRE + Vector3(-1.0, 3.3, -0.5), 1.05, blossom, 0.6)
-	_sphere(self, CENTRE + Vector3(0.3, 3.85, -0.9), 0.9, blossom_deep, 0.6)
-	_sphere(self, CENTRE + Vector3(-0.5, 3.15, 0.9), 0.85, blossom, 0.6)
+	# Blossom canopy: a smaller, higher crown that reads as a tree top,
+	# not one giant blob. Old crown: main sphere r 1.5 at y 3.5 (3 m
+	# wide, bottom at 2.57 — just above head height, top 4.43 kissing
+	# the ceiling) — it filled the whole upper view as a pink mass.
+	# New crown: main r 1.1 at y 3.4 (top 4.08, clear of the ceiling
+	# beams at 4.13), satellites spread so the crown has gaps and shape.
+	_sphere(self, CENTRE + Vector3(0, 3.4, 0), 1.1, blossom, 0.62)
+	_sphere(self, CENTRE + Vector3(0.9, 3.2, 0.35), 0.75, blossom_deep, 0.6)
+	_sphere(self, CENTRE + Vector3(-0.85, 3.25, -0.4), 0.8, blossom, 0.6)
+	_sphere(self, CENTRE + Vector3(0.25, 3.6, -0.75), 0.7, blossom_deep, 0.6)
+	_sphere(self, CENTRE + Vector3(-0.4, 3.1, 0.75), 0.65, blossom, 0.6)
 	# Glowing roots: jade rings + gold flecks spreading from the trunk.
 	_cyl(self, CENTRE + Vector3(0, 0.45, 0), 1.25, 0.1, jade, 20)
 	_cyl(self, CENTRE + Vector3(0, 0.43, 0), 0.85, 0.1, gold, 20)
@@ -243,15 +248,14 @@ func _crystals() -> void:
 		shard.position = shard.position - dir * CRYSTAL_SLIDE
 
 func _skylight() -> void:
-	# Bright skylight panel on the ceiling above the tree + a soft
-	# light shaft falling on the canopy. The ceiling mesh is untouched.
-	var sky_glow := _mat(Color("eaf6ff"), 0.4, Color("cfeaff"), 1.6)
-	_box(self, CENTRE + Vector3(0, 4.42, 0), Vector3(3.6, 0.08, 3.6), sky_glow)
-	var shaft_mat := _mat(Color(0.85, 0.93, 1.0, 0.16), 0.4)
-	shaft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shaft_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var shaft := _cyl(self, CENTRE + Vector3(0, 2.6, 0), 1.7, 3.4, shaft_mat, 20)
-	shaft.scale = Vector3(1, 1, 1)
+	# Small skylight panel set into the beamed ceiling (see _ceiling),
+	# NOT a giant slab: the old 3.6 x 3.6 m panel at emission 1.6 read
+	# as a huge white slab, and the transparent light-shaft cylinder
+	# (r 1.7, 3.4 m tall, alpha 0.16, unshaded) is REMOVED — under some
+	# drivers its alpha falls back to opaque white, i.e. a giant white
+	# column in the middle of the room. The warm OmniLight stays.
+	var sky_glow := _mat(Color("eaf6ff"), 0.4, Color("cfeaff"), 0.8)
+	_box(self, CENTRE + Vector3(0, 4.38, 0), Vector3(2.4, 0.06, 2.4), sky_glow)
 	var light := OmniLight3D.new()
 	light.position = CENTRE + Vector3(0, 3.6, 0)
 	light.light_color = Color("eaf6ff")
@@ -262,7 +266,9 @@ func _skylight() -> void:
 func _stairs_and_bridge() -> void:
 	var wood := _mat(Color("7a5a38"), 0.8)
 	var wood_dark := _mat(Color("5d4226"), 0.85)
-	var gold := _mat(Color("d4af37"), 0.4, Color("ffdf80"), 0.4)
+	# Gold trim emission 0.15 (was 0.4): the old bright gold made the
+	# 12 m railing read as one continuous glowing yellow beam.
+	var gold := _mat(Color("d4af37"), 0.4, Color("ffdf80"), 0.15)
 	# Elegant staircase along the court's east wall (x -7.5), rising
 	# from the floor at z 30 to the bridge at z 38. 10 visual steps sit
 	# on ONE smooth ramp collider — a plain CharacterBody3D cannot step
@@ -297,13 +303,50 @@ func _stairs_and_bridge() -> void:
 	# the top step (BRIDGE_Y), so the player walks on without a ledge.
 	_solid(self, Vector3((BRIDGE_X0 + BRIDGE_X1) * 0.5, BRIDGE_Y - 0.075, BRIDGE_Z), Vector3(BRIDGE_X1 - BRIDGE_X0, 0.15, 1.4), wood)
 	# Railings on the north side (facing the pond) + both ends.
-	_box(self, Vector3((BRIDGE_X0 + BRIDGE_X1) * 0.5, BRIDGE_Y + 0.55, BRIDGE_Z - 0.65), Vector3(BRIDGE_X1 - BRIDGE_X0, 0.08, 0.08), gold)
+	# Segmented, not one 12 m bar: the old single gold box read as a
+	# long yellow beam crossing the whole screen. Vertical posts every
+	# 1.5 m break the line so it reads as a railing.
+	var rail_y := BRIDGE_Y + 0.55
+	var rail_z := BRIDGE_Z - 0.65
+	var rail_x0 := (BRIDGE_X0 + BRIDGE_X1) * 0.5
+	_box(self, Vector3(rail_x0, rail_y, rail_z), Vector3(BRIDGE_X1 - BRIDGE_X0, 0.06, 0.06), gold)
+	_box(self, Vector3(rail_x0, rail_y - 0.28, rail_z), Vector3(BRIDGE_X1 - BRIDGE_X0, 0.04, 0.04), wood_dark)
+	for i in 9:
+		var px := BRIDGE_X0 + float(i) * (BRIDGE_X1 - BRIDGE_X0) / 8.0
+		_box(self, Vector3(px, BRIDGE_Y + 0.28, rail_z), Vector3(0.07, 0.55, 0.07), wood_dark)
 	for x in [BRIDGE_X0 + 0.1, (BRIDGE_X0 + BRIDGE_X1) * 0.5, BRIDGE_X1 - 0.1]:
 		_box(self, Vector3(x, BRIDGE_Y + 0.55, BRIDGE_Z - 0.65), Vector3(0.08, 1.0, 0.08), wood_dark)
 	_box(self, Vector3(BRIDGE_X0 + 0.05, BRIDGE_Y + 0.55, BRIDGE_Z), Vector3(0.08, 1.0, 1.4), wood_dark)
 	_box(self, Vector3(BRIDGE_X1 - 0.05, BRIDGE_Y + 0.55, BRIDGE_Z), Vector3(0.08, 1.0, 1.4), wood_dark)
 	# A small viewing platform where the stairs meet the bridge.
 	_solid(self, Vector3(stair_x, BRIDGE_Y - 0.075, BRIDGE_Z - 0.7), Vector3(1.6, 0.15, 1.4), wood_dark)
+
+func _ceiling() -> void:
+	# Flat beamed ceiling over the court. The court has a barrel-vault
+	# roof whose underside is one huge featureless brown oak surface —
+	# from the approach it filled the whole upper view and read as a
+	# giant brown WALL, not a ceiling. A warm plaster panel at the wall
+	# top (y 4.45, just under the 4.5 m wall top) hides the vault, and
+	# five dark-wood beams give it the structure of a Japanese beamed
+	# ceiling (the same flat-ceiling language as the entrance). The
+	# skylight (2.4 m, y 4.38) sits just under the panel between the
+	# beams at z 32 and z 36; the canopy top (4.08) and the magnolia
+	# (0.7 scale, ~3.85 m) both clear the beams (underside 4.13).
+	# Bridge headroom: deck top 2.5 m, panel underside 4.4 m = 1.9 m.
+	var plaster := _mat(Color("efe6d4"), 0.9)
+	var beam_wood := _mat(Color("5a3d22"), 0.85)
+	_box(self, Vector3(-15, 4.45, 31), Vector3(18, 0.1, 18), plaster)
+	for z in [23.0, 27.0, 31.0, 35.0, 39.0]:
+		_box(self, Vector3(-15, 4.28, z), Vector3(18, 0.3, 0.3), beam_wood)
+	# Warm light over the bridge / north end: the court's north end
+	# (bridge + north wall) sat in deep shadow and read as one flat
+	# dark-brown mass. This fills it so the wood reads as wood.
+	var north_light := OmniLight3D.new()
+	north_light.position = Vector3(-15, 3.0, 39)
+	north_light.light_color = Color("ffd9a0")
+	north_light.light_energy = 0.9
+	north_light.omni_range = 9.0
+	add_child(north_light)
 
 func _orbiting_petals() -> void:
 	_petals = GPUParticles3D.new()

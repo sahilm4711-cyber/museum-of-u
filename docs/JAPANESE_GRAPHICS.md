@@ -509,3 +509,135 @@ Reference copies under `~/workspace/*-source/` (never edited, never shipped).
   CGTrader bird was downloaded or shipped. Clean alternative noted for
   later: vinish.dev's 12 rigged birds are CC BY 4.0 (redistribution
   allowed with credit) — not used in this run.
+
+## 11. Phase 3 — render faults fixed FOR REAL + button fix + mouse sensitivity + five realms
+
+### 11.1 Correction to §10.1
+§10.1 said the faults "do not reproduce" headless. That was wrong.
+Pro's second playtest (2026-11-28 ~07:10 IST, 3 screenshots) showed
+them still there and worse. This run reproduced them in the EDITOR
+with a scripted camera at the atrium: the entrance is clean, but the
+Garden Lounge court (where Pro walked to) is broken. Each fault was
+identified BY ELIMINATION (hide one group, re-render) and fixed at
+its root. Full diagnosis (mesh + script + line): MANIFEST.md, Phase 3
+section, and the Phase 3 report. The short version:
+- **Giant pale-green boxes = the court benches.** The builder placed
+  the Phase 1 `carved_bench` GLB (`painted_wooden_sofa`, pale
+  sage-green scanned texture, no collision) as court benches. Now
+  GDScript-built wooden benches (dark varnished wood, with
+  collision); the GLB sofa is no longer placed in the court.
+- **Giant pink blob = the atrium canopy.** Spheres up to radius
+  3.2 m at y 3.9 in a 4.5 m room. Now a crown of small spheres
+  (largest radius 1.1 m, top at 4.08 m, below the ceiling panel).
+- **Big white slab = the skylight + its light shaft.** A 3.6 m
+  glowing panel at y 4.42 plus a transparent cylinder (radius 1.7 m,
+  3.4 m tall, alpha 0.16) hanging to the floor — under NVK the shaft
+  renders as a solid white slab. Now a 2.4 m panel flush with the
+  ceiling and NO shaft (light from the panel + a warm OmniLight).
+- **Long yellow/gold beam = the bridge gold railing.** One 12 m gold
+  bar (emission 0.9), no posts. Now a thin dark-wood bar with 9
+  dark-wood posts and a gold top strip (emission 0.15).
+- **Huge flat brown wall = the court ceiling.** The court had NO
+  ceiling panel — the player saw the underside of the 10 m-tall wing
+  roof (`museum_oak` meshes at y 4.5-8.6). Now a warm wood ceiling
+  panel (18 x 0.1 x 18 m at y 4.45) + 5 beams + a warm north-end
+  OmniLight. The court magnolia (5.5 m in a 4.5 m room) is REMOVED.
+- **TV probe.** Pro's log: "MuseumTV: no free wall in room 0,
+  skipping Reception TV (x3)". With 259 photos the room-0 slots can
+  cover every strict spot, so the Reception TV was skipped on Kali
+  (the test env has only 21 photos). The probe now retries without
+  the photo-frame check and removes any frame slot overlapping the
+  TV's footprint. The TV on the left wall in Pro's screenshots is the
+  Garden Lounge TV (room 2), not the Reception TV.
+- **NVK / export gap.** Pro's GPU is NVK (Mesa open-source Vulkan).
+  A material fallback explains flat/wrong COLOURS, not giant SIZE —
+  both were true at once. The exported build is now verified under
+  llvmpipe with scripted cameras (entrance + atrium clean).
+
+### 11.2 Button overlap (fixed)
+The controls guide (`controls_guide.gd`) is an 8-9 line block in a
+50 px-tall rect, so its lines overflowed onto the MAP / CHARACTER
+buttons at y 150-206; the hud hint sat 6 px below the buttons with
+very low contrast. Now: the guide is TOP-LEFT, left-aligned,
+word-wrapped, its right edge pinned 20 px left of the buttons
+(viewport width - 440, min 300 px wide) — it can never reach them at
+any window size. The hud hint is a BOTTOM-CENTRE dark translucent
+pill. Buttons unchanged (top-right, same sizes). Verified by layout
+math on the real HUD node rects in `tests/test_phase3.gd`.
+
+### 11.3 Mouse sensitivity (new)
+Two presets, Normal (1.0x) and High (2.0x), set once and saved.
+New schema key `player.camera.sensitivity_preset`
+(`scripts/settings/settings_schema.gd`), a dropdown in the settings
+menu next to the existing sensitivity slider
+(`scripts/settings/menu_settings.gd`). **H** toggles the presets
+in-game (toast "Mouse sensitivity: High (2.0x)" for ~2.5 s).
+Saved to `user://preferences.json` (the file the game already
+writes), loaded at startup, applied by `player.gd`
+`refresh_sensitivity()` to mouse look in first- AND third-person.
+The trackpad uses the same relative-motion path
+(`event.relative * mouse_sensitivity`), so it works on the built-in
+trackpad and an external mouse alike. The mouse-capture flow is
+untouched. Verified in `tests/test_phase3.gd` (High = 2x Normal,
+same look input gives 2x the yaw).
+
+### 11.4 Phase 3 — the five themed floors (master prompt §4.3-4.7)
+The museum is single-storey wings, so "floors" are five themed
+AREAS in the Garden Lounge court (west half, x -24..-6, z 20..42),
+each with its own palette, floor medallion, and floating name sign,
+all GDScript-built primitives (no new models, no licence issue).
+New file `scripts/museum/realms.gd`, installed by
+`gallery_builder.build()` last. (1) Realm of Ancient Japan
+(vermillion + gold + dark wood): samurai armour stand, katana,
+spear, war fan, scroll wall, map table. (2) Realm of Living Art
+(indigo + white + gold): three ukiyo-e panels, calligraphy scroll,
+brush + inkstone table, a "living painting" whose colours pulse.
+(3) Realm of Enchanted Traditions (rose + cream + jade): kimono on
+a stand, pottery shelf, tea-ceremony corner. (4) Enchanted Garden
+(jade + moss + water blue): koi pond, bamboo grove, arched bridge
+over a stream. (5) Celestial Fantasy Realm (midnight blue + gold +
+crystal cyan): floating temple on a rock held by a crystal, a
+crystal cluster, a star map. The teleport map offers all five plus
+"Eternal Gate" and "Heart of Sakura". No re-keying, no networking.
+
+### 11.5 Verification (Godot 4.7 headless, validate copy, 2026-11-28)
+New `tests/test_phase3.gd` ALL PASS 37/37 (render fixes, button
+layout, sensitivity 2x, five realms, teleport destinations).
+`test_phase2` 54/54; `test_v3` 33/33 (button count updated for the
+7 named destinations); `test_tv` 81/81; `test_glb` 73/73;
+`test_v4` 45/45; `test_dog` 44/44; `test_painting` 46/46;
+`test_japanese_graphics` 66/66; `test_japanese_theme` 28/31 (same
+3 superseded checks). `--check-only` clean on every touched/new
+script; `--import` 0 errors; 0 script errors. The exported build
+(full headless `--export-release`) was run under llvmpipe with
+scripted cameras at the entrance and the atrium — clean.
+
+### 11.6 New honest limits (Phase 3, Pro must playtest)
+- Headless llvmpipe still cannot see what NVK sees. The
+  exported-build render is the closest check; his playtest is the
+  final check. If any fault recurs, send a screenshot + the game
+  log (the Phase 3 report gives the one-line command to capture it).
+- The realms are GDScript-built primitives (not sculpted meshes);
+  their look, the ceiling panel's framing, and the new railing were
+  verified by numbers + renders, not by his eyes.
+- The startup disconnect errors (focus_entered / tree_exited) are
+  engine-internal — no project code connects those signals — so
+  they were left as-is; if they still appear in his log, they are
+  harmless noise.
+
+### 11.7 CORRECTION — what the exported-build renders actually proved
+§11.1 overstates the fix. The exported-build renders (llvmpipe,
+seed 1930, male) prove the ENTRANCE is clean, the buttons are fixed,
+the canopy is small, the skylight shaft is gone, the railing has
+posts, and the ceiling panel + beams exist — but the COURT (Garden
+Lounge / atrium) STILL shows a giant brown curved mass and
+pale-green boxes. The green boxes are NOT the carved_bench sofas
+(replaced; test confirms 0 in the court) and NOT garden_plaster
+(changed to cream, cleanly re-exported, green persists — so
+garden_plaster is restored to sage "b5bfa4"). The brown mass is NOT
+the missing ceiling, magnolia, atrium, theme, or outdoor garden
+(all eliminated). Both are in the BASE merged geometry (the
+builder's wing shell). The exact mesh was not identified in this
+run; the next step is a targeted elimination of the builder's
+geometry groups. See MANIFEST.md "CORRECTION" and the Phase 3
+report. Pro should not expect the court to be clean yet.

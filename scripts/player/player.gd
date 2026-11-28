@@ -26,6 +26,25 @@ const GRAVITY = 14.0
 
 # Mouse sensitivity
 @export var mouse_sensitivity: float = 0.002
+# Sensitivity presets (Pro, 2026-11-28): Normal 1.0x / High 2.0x, set
+# once and saved. The fine slider (player.camera.sensitivity,
+# 0.0001-0.02) is the base; the preset multiplies it. The multiplier
+# applies to the same relative-motion path for a laptop trackpad and
+# an external mouse, so both get the preset.
+const SENSITIVITY_PRESETS := {"normal": 1.0, "high": 2.0}
+var sensitivity_preset: String = "normal"
+
+func refresh_sensitivity() -> void:
+	# Effective look speed = base slider x preset multiplier. Reads
+	# the effective settings (launch file + preferences overlay), so
+	# it picks up a preset saved to user://preferences.json and a
+	# preset changed live from the settings screen or the H key.
+	var base: float = GameSettings.value("player.camera.sensitivity")
+	var preset: String = str(GameSettings.value("player.camera.sensitivity_preset"))
+	if not SENSITIVITY_PRESETS.has(preset):
+		preset = "normal"
+	sensitivity_preset = preset
+	mouse_sensitivity = base * float(SENSITIVITY_PRESETS[preset])
 
 # Camera Bobbing
 const BOB_FREQ = 2.4
@@ -127,7 +146,7 @@ func _ready() -> void:
 	bob_frequency = GameSettings.value("player.camera.bob_frequency")
 	bob_amplitude = GameSettings.value("player.camera.bob_amplitude")
 	max_stamina = GameSettings.value("player.stamina.maximum")
-	mouse_sensitivity = GameSettings.value("player.camera.sensitivity")
+	refresh_sensitivity()
 	invert_y = GameSettings.value("player.camera.invert_y")
 	camera.fov = GameSettings.value("player.camera.fov_degrees")
 	flashlight.visible = GameSettings.value("player.flashlight.initially_on")
@@ -762,6 +781,23 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("toggle_camera_view"):
 		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
 			set_view_mode(not third_person)
+
+	# Mouse sensitivity preset toggle (H): Normal <-> High, saved to
+	# user://preferences.json so it survives restarts and re-exports.
+	# Works with the laptop trackpad and an external mouse alike (the
+	# preset multiplies the same relative-motion look path).
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H:
+		if _cursor_locked and game_input.focused and vr == null and not get_tree().paused:
+			var next_preset := "high" if sensitivity_preset == "normal" else "normal"
+			var app = get_tree().current_scene
+			if app != null and app.has_method("set_sensitivity_preset"):
+				app.set_sensitivity_preset(next_preset)
+			else:
+				# No application (headless test): apply locally only.
+				sensitivity_preset = next_preset
+				mouse_sensitivity = GameSettings.value("player.camera.sensitivity") * float(SENSITIVITY_PRESETS[next_preset])
+			if hud_buttons != null and hud_buttons.has_method("show_toast"):
+				hud_buttons.show_toast("Mouse sensitivity: %s (%.1fx)" % [next_preset.capitalize(), float(SENSITIVITY_PRESETS[next_preset])])
 
 func _physics_process(delta: float) -> void:
 	if door_prompt != null:
