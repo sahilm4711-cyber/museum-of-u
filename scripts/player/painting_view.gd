@@ -91,7 +91,8 @@ func begin_view(player: Node3D, frame: Node3D, entry: Dictionary) -> bool:
 	view_cam.name = "PaintingViewCamera"
 	view_cam.fov = _saved_fov
 	view_cam.near = 0.05
-	view_cam.far = 120.0
+	# far 800: the Fuji vista sits ~540 m out (was 120, which clipped it).
+	view_cam.far = 800.0
 	player.get_parent().add_child(view_cam)
 	view_cam.global_transform = _saved_transform
 	view_cam.current = true

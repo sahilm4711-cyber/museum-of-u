@@ -26,6 +26,30 @@ var _next_button: Button
 var _map_area: Control
 var _you_marker: ColorRect
 var _you_label: Label
+var _special_label: Label
+var _special_grid: GridContainer
+
+## Phase 6 — discovered secret rooms (§7.4): registered by the
+## secret systems the first time a secret is opened, and shown in
+## the gold grid below the map only after discovery (wing 0 only —
+## the secrets live there). Session-persistent by design: a secret
+## found stays found until the game restarts.
+static var discovered_secrets: Array = []
+
+static func register_discovered_secret(secret_name: String, target: Vector3) -> void:
+	for s in discovered_secrets:
+		if str(s["name"]) == secret_name:
+			return
+	discovered_secrets.append({"name": secret_name, "target": target})
+
+static func reset_discovered_secrets() -> void:
+	discovered_secrets.clear()
+
+static func discovered_secret_names() -> Array[String]:
+	var names: Array[String] = []
+	for s in discovered_secrets:
+		names.append(str(s["name"]))
+	return names
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -86,6 +110,20 @@ func _ready() -> void:
 	_you_label.add_theme_font_size_override("font_size", 13)
 	_you_label.visible = false
 	_map_area.add_child(_you_label)
+	# Special destinations live BELOW the map in their own grid, not
+	# on the map (see _rebuild): the container lays them out with
+	# fixed gaps, so they can never overlap each other, a room
+	# rectangle, or the YOU marker.
+	_special_label = Label.new()
+	_special_label.text = "Special destinations"
+	_special_label.add_theme_font_size_override("font_size", 16)
+	_special_label.add_theme_color_override("font_color", Color("e7bb67"))
+	layout.add_child(_special_label)
+	_special_grid = GridContainer.new()
+	_special_grid.columns = 5
+	_special_grid.add_theme_constant_override("h_separation", 8)
+	_special_grid.add_theme_constant_override("v_separation", 8)
+	layout.add_child(_special_grid)
 	var hint := Label.new()
 	hint.text = "Click a room to teleport there. M or Esc closes the map."
 	hint.add_theme_color_override("font_color", Color("aaa08c"))
@@ -165,10 +203,42 @@ func _to_screen(point: Vector2) -> Vector2:
 		(point.x - _bounds.position.x) / _bounds.size.x * MAP_SIZE.x,
 		(point.y - _bounds.position.y) / _bounds.size.y * MAP_SIZE.y)
 
+## One gold button in the special-destinations grid below the
+## map. Grid-managed size: the container spaces the buttons, so
+## no two of them (and no room rectangle) can ever collide.
+## `target_local` is wing-local; it is converted to world coords
+## for this wing exactly like the 13 fixed destinations.
+func _add_special_button(button_name: String, target_local: Vector3) -> void:
+	var special := Button.new()
+	special.text = button_name
+	special.clip_text = true
+	special.add_theme_font_size_override("font_size", 13)
+	special.custom_minimum_size = Vector2(160, 32)
+	special.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var snormal := StyleBoxFlat.new()
+	snormal.bg_color = Color(0.35, 0.27, 0.12)
+	snormal.set_border_width_all(1)
+	snormal.border_color = Color("e7bb67")
+	special.add_theme_stylebox_override("normal", snormal)
+	var shover := snormal.duplicate() as StyleBoxFlat
+	shover.bg_color = Color(0.45, 0.35, 0.18)
+	special.add_theme_stylebox_override("hover", shover)
+	# _teleport_to takes a world position; the gate target is on the
+	# platform (y 0.34) and the atrium target is on the floor.
+	var gtarget: Vector3 = target_local
+	if _wing % 2 == 1:
+		gtarget = Vector3(-gtarget.x, gtarget.y, _wing_origin_z(_wing) - gtarget.z)
+	else:
+		gtarget = Vector3(gtarget.x, gtarget.y, _wing_origin_z(_wing) + gtarget.z)
+	special.pressed.connect(_teleport_to.bind(gtarget))
+	_special_grid.add_child(special)
+
 func _rebuild() -> void:
 	for child in _map_area.get_children():
 		if child != _you_marker and child != _you_label:
 			child.queue_free()
+	for child in _special_grid.get_children():
+		child.queue_free()
 	_title.text = "Museum map — Wing %d" % _wing
 	_wing_label.text = "Wing %d of an endless museum" % _wing
 	_prev_button.disabled = _wing <= 0
@@ -230,6 +300,17 @@ func _rebuild() -> void:
 	# water). Gold border marks them as special destinations.
 	# Phase 3 — the five themed floors (realms): one gold button each,
 	# teleporting to a clear viewing spot in front of that realm.
+	# Layout (2026-11-28 reflow): the gold buttons used to sit ON the
+	# map, each a fixed 120x28 px box centred on its world point —
+	# but the world points are metres apart while the map runs at
+	# 13.3 px/m across and 4.6 px/m down, so Eternal Gate overlapped
+	# Celestial Realm, Ancient Japan / Traditions / Heart of Sakura /
+	# Living Art / Enchanted Garden sat on top of room rectangles,
+	# and the YOU marker ended up under Eternal Gate (24 overlaps
+	# at wing 0). They now live in the dedicated grid BELOW the map
+	# area, laid out by the container, so they can never cover a
+	# room rectangle, each other, or the YOU marker. Destinations
+	# and teleport targets are unchanged.
 	for dest in [
 		{"name": "Eternal Gate", "at": Vector2(0, -8), "target": Vector3(0, 0.34, -8)},
 		{"name": "Heart of Sakura", "at": Vector2(-13, 28.5), "target": Vector3(-13, 0.04, 28.5)},
@@ -248,31 +329,12 @@ func _rebuild() -> void:
 		{"name": "Festival Realm", "at": Vector2(13, -52), "target": Vector3(13, 0.04, -52)},
 		{"name": "Mountain View", "at": Vector2(0, -64), "target": Vector3(0, 0.04, -64)},
 	]:
-		var gpos: Vector2 = _global_point(_wing, dest.at)
-		var spos := _to_screen(gpos)
-		var special := Button.new()
-		special.text = str(dest.name)
-		special.clip_text = true
-		special.add_theme_font_size_override("font_size", 13)
-		special.position = spos - Vector2(60, 14)
-		special.size = Vector2(120, 28)
-		var snormal := StyleBoxFlat.new()
-		snormal.bg_color = Color(0.35, 0.27, 0.12)
-		snormal.set_border_width_all(1)
-		snormal.border_color = Color("e7bb67")
-		special.add_theme_stylebox_override("normal", snormal)
-		var shover := snormal.duplicate() as StyleBoxFlat
-		shover.bg_color = Color(0.45, 0.35, 0.18)
-		special.add_theme_stylebox_override("hover", shover)
-		# _teleport_to takes a world position; the gate target is on the
-		# platform (y 0.34) and the atrium target is on the floor.
-		var gtarget: Vector3 = dest.target
-		if _wing % 2 == 1:
-			gtarget = Vector3(-gtarget.x, gtarget.y, _wing_origin_z(_wing) - gtarget.z)
-		else:
-			gtarget = Vector3(gtarget.x, gtarget.y, _wing_origin_z(_wing) + gtarget.z)
-		special.pressed.connect(_teleport_to.bind(gtarget))
-		_map_area.add_child(special)
+		_add_special_button(str(dest.name), dest.target)
+	# Phase 6 — discovered secret rooms: gold buttons in the same
+	# grid, so they can never overlap anything either. Wing 0 only.
+	if _wing == 0:
+		for secret in discovered_secrets:
+			_add_special_button(str(secret["name"]), secret["target"])
 	_map_area.move_child(_you_marker, _map_area.get_child_count() - 1)
 	_map_area.move_child(_you_label, _map_area.get_child_count() - 1)
 	if is_instance_valid(_player) and _manager.world_to_chunk_coords(_player.global_position).y == _wing:

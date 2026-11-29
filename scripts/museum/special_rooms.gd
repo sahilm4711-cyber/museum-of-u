@@ -57,6 +57,7 @@ const ENABLED := true
 
 const CHOCHIN_GLB := "res://assets/models/japanese/red-lantern-sophie-kim.glb"
 const HANGING_LANTERN_GLB := "res://assets/models/japanese/hanging-lantern-kay-lousberg.glb"
+const TeleportMap = preload("res://scripts/museum/teleport_map.gd")
 
 const WALL_H := 4.5
 const DOOR_W := 1.4
@@ -70,18 +71,48 @@ const SHELF_INTERACT_RANGE := 3.0
 ## Mountain room local day cycle (seconds for one full loop).
 const CYCLE_SECONDS := 150.0
 
+## Mountain room Fuji vista (Phase 6 restore, Pro 2026-11-29).
+const FUJI_GLB := "res://assets/models/japanese/mount-fuji-crater-snow.glb"
+const FUJI_SCALE := 0.0374
+## Group origin: the peak lands on x/z 0; the tile's highest edge
+## (+125.9 model units) is sunk to the vista-plane level (y -1.0).
+## 540 m out, apex ~5.1 deg elevation: a VERY distant landmark
+## (Pro: "Mount Fuji ko bahot door dikhana") — the cone fits the
+## window with sky on both sides and above it, instead of filling
+## the glass edge-to-edge like a nearby hill (the z -430 try did).
+const FUJI_POS := Vector3(0, -5.71, -600)
+## Measured peak position in the imported scene (Godot Y-up).
+const FUJI_PEAK_LOCAL := Vector3(-165.24, 1496.56, -114.53)
+## Snow covers the upper half of the visible cone (north-face
+## renders); the train must stay below this line.
+const FUJI_SNOW_FRACTION := 0.5
+const VISTA_PLANE_Y := -1.0
+## Railway: viaduct deck top y 3.45 at z -200 (140 m from the
+## room — far enough that the train top, ~5.8 m, sits at ~1.7 deg
+## elevation, well below the Fuji's snow line at ~2.4 deg).
+const TRAIN_TRACK_Z := -200.0
+const TRAIN_FLOOR_Y := 3.45
+const TRAIN_PERIOD := 55.0
+const TRAIN_PASS := 24.0
+const TRAIN_RANGE := 150.0
+
 var _koi: Array = []
 var _caustics: Array = []
 var _clouds: Array = []
 var _cycle_t := 0.0
 var _cycle_light: OmniLight3D = null
 var _cycle_panel_mat: StandardMaterial3D = null
+var _train: Node3D = null
+var _train_t := 0.0
 
 var _shelf: Node3D = null
 var _shelf_open := false
 var _shelf_moving := false
 var _shelf_tween: Tween = null
 var _player: Node3D = null
+## Phase 6 — the concealed room joins the teleport map only once
+## its bookshelf has first been opened (§7.4).
+var _shelf_discovered := false
 
 static func install(wing: Node3D, plan: RefCounted) -> void:
 	if not ENABLED:
@@ -812,6 +843,18 @@ func _sliding_bookshelf(room: Node3D) -> void:
 func is_shelf_open() -> bool:
 	return _shelf_open
 
+## Phase 6 — the fixed interaction point for the prompt + E
+## range: the concealed doorway (the shelf slides away from it
+## when open, so measuring to the moving shelf would strand the
+## prompt — "E Close bookshelf" must work from the doorway).
+## z -43.3: 0.15 m in FRONT of the closed shelf's south face
+## (collider z -43.95..-43.45). An aim inside the shelf would
+## make the LOS ray hit the shelf face and kill the prompt.
+func shelf_aim_point() -> Vector3:
+	if _shelf == null:
+		return Vector3(13, 1.5, -43.3)
+	return (_shelf.get_parent() as Node3D).to_global(Vector3(13, 1.5, -43.3))
+
 func shelf_closed_x() -> float:
 	return 13.0
 
@@ -822,6 +865,11 @@ func set_shelf_open(open: bool, instant := false) -> void:
 	if _shelf == null or not is_instance_valid(_shelf):
 		return
 	_shelf_open = open
+	# Phase 6 — first opening puts the concealed room on the
+	# teleport map (§7.4). Registers for instant opens too.
+	if open and not _shelf_discovered:
+		_shelf_discovered = true
+		TeleportMap.register_discovered_secret("Hidden Nook", Vector3(13, 0.04, -46))
 	if _shelf_tween != null and _shelf_tween.is_valid():
 		_shelf_tween.kill()
 	_shelf_moving = not instant
@@ -851,7 +899,7 @@ func _input(event: InputEvent) -> void:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	if _player == null:
 		return
-	if _player.global_position.distance_to(_shelf.global_position + Vector3(0, 1.5, 0)) > SHELF_INTERACT_RANGE:
+	if _player.global_position.distance_to(shelf_aim_point()) > SHELF_INTERACT_RANGE:
 		return
 	toggle_shelf()
 
@@ -995,72 +1043,38 @@ func _mountain_room() -> void:
 	var glass := _glass_mat(Color(0.75, 0.88, 0.95), 0.22)
 	for spec in [[-3.85, 3.1], [0.0, 3.4], [3.85, 3.1]]:
 		_solid(room, Vector3(spec[0], 2.2, -70), Vector3(spec[1], 2.8, 0.1), glass)
-	# Distant mountains (~120 m south is the gate's ring; these sit
-	# 48-62 m past the windows so they read through the glass).
-	# TAPERED 4-sided cones, never flat-topped cylinders: the old
-	# 26-36 m cylinders were dark slabs filling the whole upper
-	# window. These are 10-13 m tall, so from the room's normal
-	# viewing spot (0, 1.7, -60) each apex sits at ~8-9 deg
-	# elevation — mid-frame, below the window-top ray (~11 deg),
-	# with sky above them and the foothill cones below them.
-	var rock := _mat(Color("1d2b4a"), 0.95)
-	var snow := _mat(Color("dfe8f2"), 0.9)
-	for spec in [[-28.0, -122.0, 11.0, 15.0], [0.0, -132.0, 13.0, 18.0], [30.0, -118.0, 10.0, 14.0]]:
-		var at := Vector3(spec[0], 0, spec[1])
-		var h: float = spec[2]
-		var w: float = spec[3]
-		var peak := _cone(room, at + Vector3(0, h * 0.5, 0), w * 0.5, h, rock, 4)
-		peak.rotation.y = PI / 4.0
-		# Snow cap: the top 22% of the cone.
-		var cap := _cone(room, at + Vector3(0, h * 0.89, 0), w * 0.5 * 0.22, h * 0.22, snow, 4)
-		cap.rotation.y = PI / 4.0
-	# Near foothills, TAPERED cones (never cylinders: the old
-	# flat-topped cylinders read as green silos filling ~80% of
-	# every window). They sit 24-30 m past the glass (z -94..-100)
-	# and are only 3.8-4.5 m tall, so from the room's normal
-	# viewing spot (0, 1.7, -60) each apex sits at ~3-4 deg
-	# elevation — well below the window-top ray (~11 deg) — leaving
-	# the far peaks mid-frame and sky above them. Each cone carries
-	# a small snow cap at its apex. (The first attempt put them
-	# 4-8 m out: a cone that close fills the whole window as one
-	# flat green face; the second attempt's cylinders were no
-	# better — close and wide is the problem, not the shape alone.)
-	var hill_a := _mat(Color("2e4a30"), 0.95)
-	var hill_b := _mat(Color("3a5a38"), 0.95)
-	var hill_snow := _mat(Color("dfe8f2"), 0.9)
-	for spec in [[-18.0, -96.0, 4.0, 5.5, 0], [-9.0, -99.0, 4.5, 6.0, 1], [0.0, -94.0, 4.2, 6.5, 0], [9.0, -98.0, 3.8, 5.5, 1], [18.0, -95.0, 4.0, 6.0, 0]]:
-		var at := Vector3(spec[0], 0, spec[1])
-		var h: float = spec[2]
-		var w: float = spec[3]
-		var hill := _cone(room, at + Vector3(0, h * 0.5, 0), w * 0.5, h, hill_a if int(spec[4]) == 0 else hill_b, 8)
-		hill.rotation.y = PI / 6.0
-		# Small snow cap: the top 22% of the cone.
-		var hill_cap := _cone(room, at + Vector3(0, h * 0.89, 0), w * 0.5 * 0.22, h * 0.22, hill_snow, 8)
-		hill_cap.rotation.y = PI / 6.0
-	# Distant waterfalls: translucent ribbons on the far-peak faces,
-	# like the atrium falls (thin, low alpha, dim emission). One
-	# per peak, ~5 m in front of its face, so the upper half reads
-	# through the glass above the foothill cones.
-	var water := _mat(Color("7fc8e8"), 0.2, Color("4fa8d8"), 0.3)
-	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water.albedo_color = Color(0.5, 0.78, 0.91, 0.45)
-	for at in [Vector3(-28, 4.5, -117), Vector3(0, 5, -127), Vector3(30, 4.5, -113)]:
-		var fall := _box(room, at, Vector3(0.6, 9, 0.08), water, "mountain_falls")
-		fall.add_to_group("mountain_falls")
-	# Floating clouds: soft white GDScript blobs drifting outside
-	# the windows (flattened spheres, no collision). y 5.5-8.5,
-	# z -85..-91 — just above the foothills in the window band.
+	# --- Fuji vista (Phase 6 restore, Pro 2026-11-29) ----------------
+	# The old layered vista (3 far peaks + 5 foothills + 3 waterfall
+	# ribbons + 6 clouds) is GONE by Pro's order: "mountain view room
+	# ki window se random mountain nahi dikhne chahiye, waha se Mount
+	# Fuji aur train jaati hui dikhani chahiye, baaki sab clean kardo".
+	# ONE mountain only: the real Fuji GLB, very far out on the
+	# horizon, and ONE faint cloud. The train runs on a low viaduct
+	# in the mid-ground, below the Fuji's snow line, so the snow cap
+	# stays visible above it at all times.
+	# Distant ground: a flat muted plane (top y -1.0) from just past
+	# the south wall to beyond the Fuji tile. Under the real
+	# WoodlandGround (y -0.18, ends z -185) it is hidden; past z -185
+	# it IS the ground, and it buries the Fuji tile's slab edge so
+	# only the cone shows.
+	_box(room, Vector3(0, -1.1, -446), Vector3(640, 0.2, 748), _mat(Color("55604f"), 1.0), "vista_ground")
+	_build_fuji(room)
+	_build_track(room)
+	_train = _build_train(room)
+	# ONE faint cloud, high above the summit (never in front of the
+	# cone): it drifts slowly east like the old clouds did.
 	var cloud_mat := _mat(Color("f4f6f8"), 0.95)
-	for i in 6:
-		var cloud := Node3D.new()
-		cloud.name = "Cloud"
-		cloud.position = Vector3(-24.0 + float(i) * 9.0, 5.5 + float(i % 3) * 1.5, -85.0 - float(i % 2) * 6.0)
-		cloud.add_to_group("mountain_clouds")
-		room.add_child(cloud)
-		_sphere(cloud, Vector3(0, 0, 0), 1.6, cloud_mat, 0.55)
-		_sphere(cloud, Vector3(1.4, 0.2, 0.3), 1.1, cloud_mat, 0.55)
-		_sphere(cloud, Vector3(-1.4, 0.1, -0.2), 1.0, cloud_mat, 0.55)
-		_clouds.append({"node": cloud, "base_x": cloud.position.x, "speed": 0.25 + float(i % 3) * 0.1, "phase": float(i) * 1.3})
+	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cloud_mat.albedo_color = Color(0.96, 0.97, 0.98, 0.45)
+	var cloud := Node3D.new()
+	cloud.name = "Cloud"
+	cloud.position = Vector3(-40, 32, -300)
+	cloud.add_to_group("mountain_clouds")
+	room.add_child(cloud)
+	_sphere(cloud, Vector3(0, 0, 0), 4.0, cloud_mat, 0.5)
+	_sphere(cloud, Vector3(3.5, 0.5, 0.8), 2.8, cloud_mat, 0.5)
+	_sphere(cloud, Vector3(-3.5, 0.2, -0.5), 2.5, cloud_mat, 0.5)
+	_clouds.append({"node": cloud, "base_x": cloud.position.x, "speed": 0.25, "phase": 0.0})
 	# Sunrise/sunset state: one local OmniLight + a sky-tint panel
 	# above the windows, cycled slowly in _process. The GLOBAL sun
 	# is never touched (full day/night is Phase 7).
@@ -1077,6 +1091,122 @@ func _mountain_room() -> void:
 	_light(room, Vector3(0, 3.2, -60), Color("ffe8c0"), 0.6, 8.0)
 	_sign(room, Vector3(0, 2.9, -59.0), "Mountain Observation", Color("f4d58d"))
 
+# --- Mount Fuji (real GLB) -------------------------------------------
+# "Mount Fuji Volcano Crater with Snow - Japan" by Nate Loper,
+# CC BY 4.0 (see docs/JAPANESE_GRAPHICS.md §4). A Google-Earth
+# terrain tile: a rectangular slab with the cone rising from it.
+# Measured on import (Godot Y-up, after the scene's own -90° X
+# rotation): X -5362..5032, Y -864..1496, Z -4132..4734; peak at
+# FUJI_PEAK_LOCAL. The tile's highest edge (+125.9) is sunk to the
+# vista-plane level (y -1.0) so the slab edge never shows — only
+# the cone rises out of the distant ground. NO Y-rotation: the +Z
+# face is the snowy face (verified by renders), and the room looks
+# at the Fuji from the north (+Z side). From the room's viewing
+# spot (0, 1.7, -60) the peak sits ~540 m out at ~5.1 deg
+# elevation — a VERY distant landmark, well under the window-top
+# ray (~11 deg), with sky above it and on both sides. (First try
+# at z -430 filled the glass edge-to-edge and read as a nearby
+# hill; the cone's photographic snow also streaks lower than the
+# 50% snow line, so the train's track moved out with the Fuji to
+# keep the train clearly below the snow.)
+func _build_fuji(room: Node3D) -> Node3D:
+	var fuji := Node3D.new()
+	fuji.name = "Fuji"
+	fuji.position = FUJI_POS
+	fuji.add_to_group("mountain_fuji")
+	room.add_child(fuji)
+	var inst := _load_model(FUJI_GLB)
+	if inst == null:
+		push_error("SpecialRooms: Fuji GLB missing: %s" % FUJI_GLB)
+		return fuji
+	inst.scale = Vector3.ONE * FUJI_SCALE
+	# Centre the PEAK on the group's axis (x/z only; the group's
+	# y already sinks the tile).
+	inst.position = Vector3(-FUJI_PEAK_LOCAL.x, 0, -FUJI_PEAK_LOCAL.z) * FUJI_SCALE
+	fuji.add_child(inst)
+	return fuji
+
+# --- Railway viaduct (mid-ground, z -200) ----------------------------
+# The WoodlandGround rises to ~2-2.8 m out here, so the line runs
+# on a low viaduct (deck top y 3.45) instead of at grade — the deck
+# clears the highest ground along its whole run. The train on it
+# tops out at y ~5.8, i.e. ~1.7 deg elevation from the room — well
+# below the Fuji's snow line (~2.4 deg), so the snow cap is never
+# covered. Deck + rails + pillars are static; the train moves.
+func _build_track(room: Node3D) -> void:
+	var deck_mat := _mat(Color("4a4440"), 0.95)
+	var steel := _mat(Color("8a8f94"), 0.4, Color(0, 0, 0), 0.0, 0.6)
+	var concrete := _mat(Color("6a655e"), 0.95)
+	_box(room, Vector3(0, 3.2, TRAIN_TRACK_Z), Vector3(320, 0.5, 3.2), deck_mat, "mountain_track")
+	for dz in [-0.75, 0.75]:
+		_box(room, Vector3(0, 3.49, TRAIN_TRACK_Z + dz), Vector3(320, 0.08, 0.12), steel, "mountain_track")
+	for x in [-140.0, -100.0, -60.0, -20.0, 20.0, 60.0, 100.0, 140.0]:
+		_box(room, Vector3(x, 1.02, TRAIN_TRACK_Z), Vector3(1.2, 3.85, 1.6), concrete, "mountain_track")
+
+# --- Passing train (Shinkansen-style, GDScript-built) -----------------
+# 3 long white cars + blue stripe + dark window band + streamlined
+# nose, ~32 m long. Cars are near-real Shinkansen proportions
+# (3.0 m tall, 10 m long) so the train still reads as a train from
+# the room's normal viewing spot 140 m away — the first 4-short-car
+# version read as a thin stripe at that distance. It crosses the
+# window view west -> east once per TRAIN_PERIOD, taking TRAIN_PASS
+# seconds, then a clear gap until the next pass — never a constant
+# stream. Position is a pure function of time (train_x_at /
+# train_visible_at) so tests and render poses can set it exactly;
+# _process just advances _train_t.
+func _build_train(room: Node3D) -> Node3D:
+	var train := Node3D.new()
+	train.name = "MountainTrain"
+	train.position = Vector3(-TRAIN_RANGE, TRAIN_FLOOR_Y, TRAIN_TRACK_Z)
+	train.add_to_group("mountain_train")
+	room.add_child(train)
+	var body_mat := _mat(Color("f2f4f6"), 0.5)
+	var stripe_mat := _mat(Color("1f5fa8"), 0.5)
+	var window_mat := _mat(Color("1c2733"), 0.25, Color(0, 0, 0), 0.0, 0.6)
+	var roof_mat := _mat(Color("c8ccd0"), 0.6)
+	for i in 3:
+		var cx := 10.0 - float(i) * 10.0
+		_box(train, Vector3(cx, 1.5, 0), Vector3(10.0, 3.0, 2.8), body_mat, "mountain_train_car")
+		_box(train, Vector3(cx, 1.9, 0), Vector3(9.96, 1.0, 2.84), window_mat, "mountain_train_car")
+		_box(train, Vector3(cx, 0.75, 0), Vector3(9.96, 0.6, 2.84), stripe_mat, "mountain_train_car")
+		_box(train, Vector3(cx, 3.06, 0), Vector3(9.8, 0.12, 2.4), roof_mat, "mountain_train_car")
+	# Streamlined nose on the lead (+X) car: an 8-sided cone laid
+	# on its side, apex forward.
+	var nose := _cone(train, Vector3(16.25, 1.5, 0), 1.4, 2.5, body_mat, 8)
+	nose.rotation.z = -PI / 2.0
+	train.visible = false
+	return train
+
+## Fuji geometry helpers (world Y; measured model data, see _build_fuji).
+func fuji_peak_y() -> float:
+	return FUJI_POS.y + FUJI_SCALE * FUJI_PEAK_LOCAL.y
+
+func fuji_snow_line_y() -> float:
+	var peak := fuji_peak_y()
+	return peak - FUJI_SNOW_FRACTION * (peak - VISTA_PLANE_Y)
+
+## Train timing: pure functions of elapsed seconds, so tests and
+## render poses can place the train exactly.
+func train_visible_at(t: float) -> bool:
+	return fmod(t, TRAIN_PERIOD) < TRAIN_PASS
+
+func train_x_at(t: float) -> float:
+	if not train_visible_at(t):
+		return NAN
+	return lerpf(-TRAIN_RANGE, TRAIN_RANGE, fmod(t, TRAIN_PERIOD) / TRAIN_PASS)
+
+## Debug/pose hook: jump the train to time t (tests + renders).
+func set_train_time(t: float) -> void:
+	_train_t = t
+	_update_train()
+
+func _update_train() -> void:
+	if _train == null:
+		return
+	_train.visible = train_visible_at(_train_t)
+	if _train.visible:
+		_train.position.x = train_x_at(_train_t)
+
 # Sunrise -> day -> sunset -> dusk, from _cycle_t in [0, 1).
 func cycle_phase_name() -> String:
 	if _cycle_t < 0.25:
@@ -1086,6 +1216,7 @@ func cycle_phase_name() -> String:
 	if _cycle_t < 0.75:
 		return "sunset"
 	return "dusk"
+
 
 func _apply_cycle() -> void:
 	if _cycle_light == null or _cycle_panel_mat == null:
@@ -1135,3 +1266,6 @@ func _process(delta: float) -> void:
 	if _cycle_light != null:
 		_cycle_t = fmod(_cycle_t + delta / CYCLE_SECONDS, 1.0)
 		_apply_cycle()
+	# Mountain train: advance the loop clock.
+	_train_t += delta
+	_update_train()

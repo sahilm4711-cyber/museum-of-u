@@ -271,6 +271,10 @@ credits / about panel):**
 - Sakura bonsai by Grönert, CC-BY
 - Koi pond by Poly by Google, CC-BY
 - Flat-screen TV by Alex Safayan, CC-BY
+- "Mount Fuji Volcano Crater with Snow - Japan" by Nate Loper
+  (https://sketchfab.com/arizonaguide), licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Source:
+  https://sketchfab.com/3d-models/mount-fuji-volcano-crater-with-snow-japan-35a92ac098f44448b0b05c972b79ce72
 
 **CC0 — no credit required (optional courtesy line):**
 
@@ -865,7 +869,6 @@ green face. Final: 5-7 m foothills 16-24 m out, so a whole cone
 (peak + slopes + sky above) fits the window, with the far peaks
 as the dark band behind them. The near hills read as forested
 knolls rather than craggy mountains — accepted, see 12.4.
-
 ### 12.3 Verification (Godot 4.7 headless, work copy, 2026-11-28)
 
 `--check-only` clean on all touched/new scripts; `--import`
@@ -926,3 +929,172 @@ seen from gameplay height.
 - The male.glb import error (`res://.godot/imported/male.glb-…
 .scn` cannot be opened) appears in this work copy's test runs
 and belongs to the Phase 4 character work, not Phase 5.
+
+## 13. Entrance door + teleport map reflow (2026-11-28)
+
+### 13.1 Cause — why the gate and the museum were not joined
+Two defects, both proven by a headless runtime probe (not code reading):
+(1) No opening in the front wall. `gallery_plan.gd` `populate()` adds the
+`(0,0,0)` portal only `if index>0` (inter-wing joins); wing 0 has no portal
+at z=0. A horizontal raycast north at y=1.2 from z=-3 hit solid wall at
+z=-0.1 for x=-3..3. `eternal_gate.gd` was built assuming a door at z=0.
+(2) No floor at y=0 between the ramp foot and the wall: downward raycast
+at x=0 gave y=-0.180 (OutdoorGarden terrain) for z=-3.5..-0.5 — an 18 cm
+drop off the ramp foot and an 18 cm step up the player cannot climb.
+
+### 13.2 Fix
+- `gallery_plan.gd`: two service-door entries on the entry axis for
+  `index==0` only (entrance-west x=-0.523 swings in, entrance-east
+  x=+0.523 swings out). The existing interactive-door pattern cuts one
+  2.092 m x 2.474 m double doorway and spawns a `Door` per entry; other
+  wings keep their `(0,0,0)` portal arch.
+- `eternal_gate.gd`: solid `EntranceTerrace` slab, top y=0.0,
+  z=-3.5..0.0, x=-2.9..2.9, `museum_floor` group; pavers 5 mm proud.
+- `player.gd`: prompt " — Open"/" — Close" -> " Open door"/" Close door".
+- `gallery_builder.gd` NOT touched — line 762 video path intact.
+- `teleport_map.gd`: all 13 gold destinations moved into a dedicated
+  "Special destinations" GridContainer (5 columns) below the map. The old
+  fixed 120x28 px buttons centred on world points collided because the map
+  runs 13.3 px/m across but 4.6 px/m down (24 overlaps at wing 0).
+  Destinations and teleport targets unchanged; YOU marker stays topmost.
+- Room rectangles still overlap each other (Button 31 px minimum height
+  vs 27.7 px 2-cell strips and 13.9 px 1-cell strips) — pre-existing, no
+  one-line fix, not fixed here.
+
+### 13.3 Verification (Godot 4.7 headless, merged copy, 2026-11-28)
+- test_door ALL PASS (41 checks, scripted walk-through with the real
+  player body, gate platform -> terrace -> E opens -> Arrival Gallery ->
+  back out -> E closes; closed leaves block).
+- test_map ALL PASS (916 checks, zero gold overlaps at 1920x1200).
+- test_phase3, test_phase5, test_court_fix, test_festival_clothes,
+  test_shiba, test_fps120 all pass in work + validate copies.
+- Renders viewed: door before/closed/open/inside/walk_mid/walk_inside;
+  map at 1920x1200 (all 13 labels readable, zero overlaps).
+
+### 13.4 Honest limits (Pro must playtest these on Kali)
+- 120 FPS on his RTX 3050; door swing feel. The two leaves meet at a
+  7 cm centre stile — a dead-centre walk stalls on it (0.98 m clear per
+  side, sidestep needed).
+- Exported build boots + renders the menu; the walk-through ran in the
+  project under Xvfb (the export template rejects a scene-path arg, so no
+  scripted walk inside the exported binary is possible).
+- The TV video path is intact in source; the .ogv lives only on Pro's
+  laptop, so the TV falls back to the photo slideshow in this VM.
+
+## 14. Phase 6 restore — Mount Fuji + passing train (2026-11-29)
+
+### 14.1 Why — the merge revert was wrong, Pro DID order this
+The Phase 6 merge note (MANIFEST.md) claimed the Fuji + train were
+"an unrequested change" citing "an order from Pro that does not
+exist in the project record". That claim was FALSE. Pro's own
+messages 2026-11-29: 06:50 IST "mountain view room ki window se
+random mountain nahi dikhne chahiye, waha se Mount Fuji aur train
+jaati hui dikhani chahiye, baaki sab clean kardo"; 06:50 "Mount
+Fuji ko bahot door dikhana"; 07:04 "window se train bhi jaati hui
+dikhani chahiye"; 07:07 "find free model... GitHub and all
+internet"; 07:09 "ye aur phase 6 saath me dena". This restore
+puts them back into the Phase 6 zip. "Jaldi karna" (hurry) was
+ordered 12:09 IST the same day.
+
+### 14.2 The Fuji — real GLB, not a cone
+- "Mount Fuji Volcano Crater with Snow - Japan" by Nate Loper,
+  CC BY 4.0 (credit line in §4). Sketchfab UID
+  35a92ac098f44448b0b05c972b79ce72; 8,192 tris, 4,225 verts,
+  1 texture, 1 material. Ships as
+  `assets/models/japanese/mount-fuji-crater-snow.glb` (2.4 MB).
+- The model is a Google-Earth terrain tile: a rectangular slab
+  with the cone rising from it. Measured on import (Godot Y-up,
+  after the scene's own -90° X rotation): X -5362..5032,
+  Y -864..1496, Z -4132..4734; peak at (-165.24, 1496.56, -114.53).
+  The tile's highest edge (+125.9) is sunk to the vista-plane
+  level (y -1.0) so the slab edge never shows — only the cone
+  rises out of the distant ground. NO Y-rotation: the +Z face is
+  the snowy face (verified by renders from all four sides); the
+  south face is darker with less snow. The crater reads from
+  above and from the window.
+- `.glb.import` is set to `gltf/embedded_image_handling=2`
+  (texture embedded): the default import extracted a loose
+  `mount-fuji-crater-snow_0.png` (2.1 MB) — deleted, stale
+  `.godot/imported` entries for it removed, re-imported clean
+  (0 errors, no loose texture regenerated). The Phase 4+5
+  loose-texture lesson, applied.
+- Placement: group `Fuji` at (0, -5.71, -600), scale 0.0374, peak
+  centred on the group axis (instance offset (+6.18, 0, +4.28)).
+  From the room's viewing spot (0, 1.7, -60) the peak sits
+  ~540 m out at ~5.1 deg elevation, apex world y 50.3 m — a VERY
+  distant landmark with sky above it and on both sides. First try
+  at z -430 filled the glass edge-to-edge and read as a nearby
+  hill; the render verdict moved it to -600.
+- Distant ground: a flat muted sage plane (top y -1.0, x ±320,
+  z -72..-820) under the real WoodlandGround (y -0.18, ends
+  z -185) — hidden where the real terrain exists, IS the ground
+  past z -185, and buries the Fuji tile's slab edge.
+
+### 14.3 The train — GDScript, Shinkansen-style, periodic
+- 3 long white cars + blue stripe + dark window band + grey roof +
+  streamlined 8-sided nose cone, ~32 m long, near-real Shinkansen
+  proportions (3.0 m tall, 10 m long per car) so the train still
+  reads as a train from the room's normal viewing spot 140 m away
+  (a first 4-short-car version read as a thin stripe there). On a
+  low viaduct (deck top y 3.45, two steel rails, 8 concrete
+  pillars) at z -200 (140 m from the room). The WoodlandGround
+  rises to ~2-2.8 m out there, so the line runs on a viaduct, not
+  at grade. Train top y ~6.6 m = ~2.0 deg elevation from the room,
+  well below the Fuji's snow line (~24.6 m world y, ~2.4 deg) —
+  the snow cap stays visible above the train at all times.
+- Timing: one pass every 55 s, 24 s crossing west -> east
+  (x -150..+150), 31 s clear gap — never a constant stream.
+  Position is a pure function of time (`train_x_at` /
+  `train_visible_at` in `special_rooms.gd`); `set_train_time(t)`
+  poses it exactly for tests and renders.
+- The old layered vista is GONE: 3 far peaks, 5 foothills,
+  3 waterfall ribbons removed; clouds cut from 6 to ONE faint
+  cloud high above the summit (25, 26, -280). Bench + telescope
+  stay; the 150 s local sunrise/sunset loop stays.
+
+### 14.4 Camera far planes — 120 -> 800 (required, not optional)
+The Fuji's far tile edge sits ~690 m from the room; every camera
+that could see it was clipped at 120 m. Raised to 800:
+`scenes/player/player.tscn` (FPP head camera),
+`scripts/player/player.gd` (TPP), `scripts/player/painting_view.gd`,
+`scripts/player/photo_mode.gd`, `scripts/vr/vr_game.gd`. The old
+merge note's "both camera far planes (120) are restored" was
+wrong in both directions — there are five, and 120 hides the Fuji.
+
+### 14.5 Verification (Godot 4.7, restore work copy, 2026-11-29)
+- `--check-only` clean on all touched/new scripts; `--import`
+  0 errors, no loose texture file generated.
+- test_phase6a ALL PASS (567 checks); test_phase6b 72/72;
+  test_phase3, test_phase5, test_door (41), test_map,
+  test_court_fix (33), test_festival_clothes (761), test_shiba
+  (52), test_fps120 (45 passed, 0 failed) — no regressions.
+  New checks: exactly one far mountain (Fuji apex 50.3 m),
+  zero waterfall ribbons, ≤2 clouds (1), no foothills, Fuji
+  mesh carries its photographic snow texture, train starts
+  x -150 / centred x 0 mid-pass / hidden in the gap / repeats
+  after one period, train top (5.8) below the snow line (24.6).
+- Renders viewed (`shots_fuji/`): mountain_notrain,
+  mountain_train, mountain_windows_train,
+  mountain_windows_notrain, vista_overview, vista_top,
+  vista_centred — Fuji reads as a distant snow-capped cone with
+  sky around it, train crosses low in front of it with the snow
+  cap clear above, slab edge hidden. The Fuji GLB alone was
+  rendered from north/south/east/west/high before placement
+  (north face is the snowy face; crater visible).
+- Video path `gallery_builder.gd` line 762 verified intact
+  before and after (`res://videos/video_20260408_150359.ogv`).
+
+### 14.6 Honest limits (Pro must playtest these on Kali)
+- 120 FPS on his RTX 3050 with the Fuji + viaduct in view; the
+  Fuji is one 8k-tri mesh, the vista is cheap, but his playtest
+  decides.
+- The Fuji's photographic snow streaks down the slopes below the
+  nominal 50% snow line, so the train crosses white-streaked
+  lower slope, not green forest — the snow CAP is never covered,
+  but the "snow line" is not a clean edge on this real terrain.
+- No exported-build check was run in this restore (project
+  renders + headless suites only); the merged zip's export
+  should be booted once on Kali before calling this final.
+- The mountain reads as Fuji from the window; from directly
+  above (never a player view) the tile is an irregular blob
+  with the Hoei lobe — real geography, not a defect.

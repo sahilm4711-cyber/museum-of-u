@@ -11,7 +11,8 @@ extends SceneTree
 ##    mechanism (E-bookshelf: closed blocks the doorway, open
 ##    clears it, shelf ends at the open offset);
 ##  - festival: lanterns + food stalls;
-##  - mountain: panoramic windows + clouds + waterfalls + a
+##  - mountain: panoramic windows + ONE Fuji GLB far out + one
+##    faint cloud + passing train, no falls/foothills, and a
 ##    sunrise/sunset cycle state that advances.
 ## Plus: the walkway is continuous from the gate ramp foot to every
 ## room door (floor-with-collision samples along the whole route),
@@ -33,6 +34,7 @@ var failures: Array[String] = []
 var wing0: Node3D = null
 var rooms: Node3D = null
 var shelf_wait_msec := 0
+var _tm_phase3: CanvasLayer = null
 
 func _initialize() -> void:
 	started_msec = Time.get_ticks_msec()
@@ -172,6 +174,11 @@ func _process(_delta: float) -> bool:
 		3:
 			if phase_frame == 1:
 				# Teleport map offers all six Phase 5 destinations.
+				# (2026-11-28 reflow: the gold destinations moved
+				# out of the map area into a grid below it, so the
+				# names are collected from both containers, and the
+				# on-panel check reads the laid-out grid rects a
+				# couple of frames later.)
 				var TeleportMap = load("res://scripts/museum/teleport_map.gd")
 				var tm = TeleportMap.new()
 				root.add_child(tm)
@@ -183,23 +190,33 @@ func _process(_delta: float) -> bool:
 				tm._open = true
 				tm.visible = true
 				tm._rebuild()
+				_tm_phase3 = tm
+			elif phase_frame == 3:
+				var tm := _tm_phase3
 				var names: Array[String] = []
 				for child in tm._map_area.get_children():
+					if child is Button:
+						names.append(str((child as Button).text))
+				for child in tm._special_grid.get_children():
 					if child is Button:
 						names.append(str((child as Button).text))
 				for want in ["Sakura Tunnel", "Mirror Room", "Underwater", "Secret Library", "Festival Realm", "Mountain View"]:
 					check(want in names, "teleport map offers '%s'" % want)
 				check("Eternal Gate" in names and "Celestial Realm" in names, "teleport map still offers the Phase 2/3 destinations")
-				# New buttons sit on-panel: their screen position is
-				# inside the map area (the _bounds merge worked).
+				# The six destinations sit in the grid below the map:
+				# the container laid them out, so each has a real
+				# size and sits inside the grid's rect. (Window fit
+				# at 1920x1200 is proven by tests/test_map.gd.)
+				var grid_rect: Rect2 = tm._special_grid.get_global_rect()
 				var off_panel := 0
-				for child in tm._map_area.get_children():
+				for child in tm._special_grid.get_children():
 					if child is Button and str((child as Button).text) in ["Sakura Tunnel", "Mirror Room", "Underwater", "Secret Library", "Festival Realm", "Mountain View"]:
 						var b := child as Button
-						if b.position.x < -120.0 or b.position.y < -30.0 or b.position.x > 900.0 or b.position.y > 700.0:
+						if b.size.x <= 0.0 or b.size.y <= 0.0 or not grid_rect.encloses(b.get_global_rect()):
 							off_panel += 1
 				check(off_panel == 0, "all six Phase 5 map buttons are on-panel (off-panel %d)" % off_panel)
 				tm.queue_free()
+				_tm_phase3 = null
 				phase = 4
 				phase_frame = 0
 		4:
@@ -281,7 +298,10 @@ func _process(_delta: float) -> bool:
 				check(lanterns >= 10, "festival realm has lanterns (found %d)" % lanterns)
 				var stalls := _count_in_group("festival_stalls", fest)
 				check(stalls >= 3, "festival realm has food stalls (found %d)" % stalls)
-				# Mountain: panoramic windows + clouds + waterfalls.
+				# Mountain: panoramic windows + ONE Fuji (Phase 6 restore).
+				# The old layered vista (3 peaks + 5 foothills + 3 falls
+				# + 6 clouds) is gone by Pro's order; the window shows
+				# the real Fuji GLB far out, one faint cloud, the train.
 				var mtn := _room("MountainRoom")
 				var panes := 0
 				for mi in mtn.find_children("*", "MeshInstance3D", true, false):
@@ -291,13 +311,22 @@ func _process(_delta: float) -> bool:
 						if a.size.x > 2.0 and a.get_center().z < -69.0:
 							panes += 1
 				check(panes >= 3, "mountain room has panoramic south windows (found %d big glass panes)" % panes)
+				check(_count_in_group("mountain_falls", mtn) == 0, "mountain room has no waterfall ribbons (found %d)" % _count_in_group("mountain_falls", mtn))
 				var clouds := _count_in_group("mountain_clouds", mtn)
-				check(clouds >= 6, "mountain room has floating clouds (found %d)" % clouds)
-				var falls2 := 0
-				for n in mtn.find_children("*", "MeshInstance3D", true, false):
-					if n.is_in_group("mountain_falls"):
-						falls2 += 1
-				check(falls2 >= 3, "mountain room has distant waterfalls (found %d)" % falls2)
+				check(clouds <= 2, "mountain room has at most 2 faint clouds (found %d)" % clouds)
+				var far_mountains := 0
+				var fuji_top := 0.0
+				var foothills := 0
+				for mi in mtn.find_children("*", "MeshInstance3D", true, false):
+					var a2 := _world_aabb(mi as MeshInstance3D)
+					if a2.get_center().z < -200.0 and a2.size.y > 8.0:
+						far_mountains += 1
+						fuji_top = maxf(fuji_top, a2.end.y)
+					if a2.get_center().z > -110.0 and a2.get_center().z < -85.0 and a2.size.y > 3.0 and a2.size.y < 6.0:
+						foothills += 1
+				check(far_mountains == 1, "exactly one far mountain in the vista (found %d)" % far_mountains)
+				check(fuji_top > 45.0 and fuji_top < 55.0, "Fuji apex is a distant ~50 m peak (found %.1f)" % fuji_top)
+				check(foothills == 0, "mountain room has no foothill cones in the view (found %d)" % foothills)
 				check(rooms.cycle_phase_name() in ["sunrise", "day", "sunset", "dusk"], "mountain room has a sunrise/sunset cycle state (%s)" % rooms.cycle_phase_name())
 				phase = 6
 				phase_frame = 0

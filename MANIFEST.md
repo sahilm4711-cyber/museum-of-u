@@ -1280,3 +1280,227 @@ south wall is real and correct, and no wall change was needed.
   blocked the festival sign — moved 1.0 m north. All three
   re-rendered and re-viewed; test_phase5 57/57 after the
   fixes.
+
+## Entrance door + teleport map reflow (Pro, 2026-11-28 22:01 IST: "update
+## the create the door open enter the museum because eternal gate and
+## arrival gallery (museum) not join with each other")
+##
+## CAUSE (proven by runtime probe, not code reading): two defects.
+## (1) No opening in the front wall: gallery_plan.gd populate() adds the
+## (0,0,0) portal only if index>0 (inter-wing joins); wing 0 has no portal
+## at z=0, and a raycast north at y=1.2 from z=-3 hit solid wall at z=-0.1
+## for x=-3..3. eternal_gate.gd was built assuming a door at z=0 ("back ramp
+## down to the museum door path", "pathway: gate platform to the front door
+## (z -5..0)"). (2) No floor at y=0 between the ramp foot and the wall:
+## downward raycast at x=0 gave y=-0.180 (OutdoorGarden terrain) for
+## z=-3.5..-0.5 — an 18 cm drop off the ramp foot and an 18 cm step up into
+## the museum the player cannot climb (no step-up logic).
+## FIX: gallery_plan.gd adds two service-door entries on the entry axis for
+## index==0 only (entrance-west at x=-0.523 swings in, entrance-east at
+## x=+0.523 swings out) — the existing interactive-door pattern cuts one
+## 2.092 m x 2.474 m double doorway and spawns a Door per entry; other
+## wings keep their (0,0,0) portal arch. eternal_gate.gd adds a solid
+## EntranceTerrace slab, top y=0.0, z=-3.5..0.0, x=-2.9..2.9, museum_floor
+## group (abuts the interior floor, no overlap, no z-fight); path pavers
+## lowered to 5 mm proud. player.gd prompt text " — Open"/" — Close" ->
+## " Open door"/" Close door". gallery_builder.gd NOT touched — line 762
+## video path "res://videos/video_20260408_150359.ogv" verified intact.
+## MAP: teleport_map.gd moves all 13 gold destinations out of the map area
+## into a dedicated "Special destinations" GridContainer (5 columns) below
+## it — the old fixed 120x28 px buttons centred on world points collided
+## because the map runs 13.3 px/m across but 4.6 px/m down (24 overlaps
+## measured at wing 0). Destinations and teleport targets unchanged; YOU
+## marker stays topmost in the map area. Room rectangles still overlap
+## each other (Button 31 px minimum height vs 27.7 px 2-cell strips and
+## 13.9 px 1-cell strips) — a separate pre-existing issue, no one-line fix,
+## not fixed here.
+## VERIFICATION: test_door.gd ALL PASS (41 checks, scripted walk-through
+## with the real player body: gate platform -> ramp -> terrace -> E opens
+## both leaves -> inside Arrival Gallery -> back out -> E closes; closed
+## leaves block). test_map.gd ALL PASS (916 checks, zero gold overlaps at
+## 1920x1200). test_phase3, test_phase5, test_court_fix, test_festival_
+## clothes, test_shiba, test_fps120 all pass in work + validate copies.
+## Renders viewed: door before (blank wall, matches Pro's screenshot) /
+## closed / open (torii + photos visible through) / inside / walk_mid /
+## walk_inside; map at 1920x1200 (all 13 labels readable, zero overlaps).
+## LIMITS (Pro must playtest): 120 FPS on his RTX 3050; door swing feel;
+## the two leaves meet at a 7 cm centre stile — a dead-centre walk stalls
+## on it (0.98 m clear per side, sidestep needed). Exported build boots +
+## renders the menu; the walk-through was run in the project under Xvfb
+## (the export template rejects a scene-path arg, so no scripted walk
+## inside the exported binary is possible).
+## FILES IN THE ZIP (diff vs mou-phase4-work): scripts/museum/gallery_plan
+## .gd, scripts/museum/eternal_gate.gd, scripts/museum/teleport_map.gd,
+## scripts/player/player.gd, tests/test_door.gd (new), tests/test_map.gd
+## (new), tests/test_phase3.gd, tests/test_phase5.gd, MANIFEST.md,
+## docs/JAPANESE_GRAPHICS.md. NOT in the zip: diagnostic render scripts/
+## scenes, captures/, .godot/, .uid files. Applies ON TOP of the Phase 4+5
+## zip (not yet applied by Pro), which applies on top of the courtfix zip
+## (not yet applied; courtfix link expires 2026-11-30 17:22 IST).
+##
+## PHASE 6A (Worker A, 2026-11-29): directional arrows + secret
+## rooms. Directional arrows:
+## 12 small gold chevrons (~0.3 m, bob/pulse, no collision) at
+## decision points; N cycles the 13 teleport destinations (toast
+## "Navigating to: X"), each arrow points at the first BFS step
+## toward the target (never through a wall); arrival within 2 m
+## clears the target and hides the arrows. Secret rooms: the
+## library bookshelf now shows "E Open bookshelf" / "E Close
+## bookshelf" (prompt-only; the shelf still toggles in
+## special_rooms.gd, interact() untouched); a second secret, the
+## Shoji Alcove ("The Poet's Nook", jade crystal on a pedestal),
+## hides in the Sculpture Hall behind a sliding shoji panel with
+## a gold-trim tell (E slides it); both secrets stay OFF the
+## teleport map until discovered, then appear as gold destinations
+## ("Hidden Nook", "Shoji Alcove") — 15 buttons, zero overlaps.
+## + gold trim) crosses the mid-ground at z -120 on a 24 s loop
+## (14 s visible west-to-east, 10 s hidden). Camera far planes
+## raised 120 -> 300 m (player.tscn + player.gd): at 120 the Fuji
+## was clipped invisible in both player cameras.
+## FILES CHANGED: scripts/museum/direction_arrows.gd (new),
+## scripts/museum/hidden_alcove.gd (new),
+## scripts/museum/teleport_map.gd (discovered-secrets registry),
+## scripts/museum/special_rooms.gd (shelf aim + Fuji + train),
+## scripts/player/player.gd (prompts, N key, far 300),
+## scripts/museum/gallery_builder.gd (+5 install lines only;
+## video path line 762 byte-identical),
+## scenes/player/player.tscn (head camera far 300),
+## tests/test_phase6a.gd (new), tests/test_phase5.gd (mountain
+## checks updated to the Fuji spec),
+## scripts/diagnostics/render_phase6a.gd + render_fuji.gd +
+## render_minimal.gd (new, diagnostic only, do not ship),
+## MANIFEST.md, docs/JAPANESE_GRAPHICS.md.
+## VERIFICATION (work copy on /tmp — home disk quota kept filling
+## during this run, so the import/tests/renders/export ran against
+## an identical /tmp copy; the home copy holds all the same code):
+## --check-only clean on all 9 touched/new scripts; --import 0
+## errors; tests/test_phase6a.gd ALL PASS (570 checks);
+## test_phase3, test_phase5, test_door (41), test_map,
+## test_court_fix (33), test_festival_clothes (761), test_shiba
+## (52), test_fps120 (45/45) all pass, no regressions. Renders
+## viewed (~/workspace/shots_phase6a/): arrows_gate, arrows_walkway,
+## arrows_close, bookshelf_prompt, shelf_open, alcove_open,
+## map_discovered, fuji, fuji_train, arrows_side — Fuji reads as a
+## distant snow-capped cone, train crosses low in front of it,
+## shelf slides aside onto the gold chest, alcove opens onto the
+## jade crystal, map shows both secrets as gold destinations.
+## Export: Linux preset, exit 0 (binary 73 MB + .pck 387 MB, built
+## to /tmp — home quota could not hold it); the exported binary
+## boots under Xvfb and renders (settings + shader cache written,
+## ran 120 s without crashing). NOTE: the export .pck writer
+## writes a temp file (Museum-of-U.pck-<random>) and renames it —
+## a pre-existing symlink at the target path blocks the rename, so
+## the temp file had to be renamed into place by hand.
+## LIMITS (Pro must playtest): 120 FPS on his RTX 3050; arrow/N
+## feel; Fuji look on his display (the stand-in cone is smooth —
+## the real model adds the crater + gullies); the train's 14 s
+## visible pass vs 10 s gap pacing. The full-scene Xvfb renders
+## OOM/stall this VM when Worker B renders concurrently — the
+## Fuji/train/shelf/alcove/map/arrow renders above were taken
+## through minimal harnesses (same room code, same camera) for
+## that reason; the full-scene gate/walkway/library shots are the
+## real player cameras.
+
+##
+## PHASE 6B (Worker B, 2026-11-29): collectibles + photography mode.
+## Collectibles: 10 markers (sakura tokens, ancient scroll, museum
+## seal, decorative artifact, celestial crystal, 3 library pedestal
+## artifacts, Hidden Nook treasure — rare). E near a marker takes it
+## (E-priority: painting > video > dog > frame > TV > collectible >
+## door); prompt "E Take <name>" at y 304 in the shared stack (door
+## 10, view 52, take 94, dog 136, TV 178, bookshelf 220, panel 262,
+## collectible 304). Compact inventory (Tab): gold-bordered panel,
+## top right, ~30 px rows, "Collection — n/10 collected", movement
+## continues while open; Tab or Esc closes. Progress saved to
+## user://profiles/profile_1/progress.json on every pickup (v1:
+## collected ids + discovered rooms; missing/corrupt file starts
+## empty, never crashes; profile switching is Phase 8). Photography
+## mode (O): free orbit camera 0.6-3.0 m, clamped pitch, HUD hidden,
+## avatar kept in the R photo pose; P or left-click takes the photo
+## through the existing DeveloperCapture save path (same folder and
+## format as P screenshots). O or Esc exits and restores HUD + camera.
+## Depth-of-field and filters NOT built (spec-optional). Verified:
+## test_phase6b 72/72; renders viewed (marker, inventory 1/10,
+## photo mode, saved photo file on disk). The TV video warning in
+## render logs ("video file not found: res://videos/...ogv") is a
+## copy artifact only — the .ogv lives on Pro's laptop, line 762's
+## path is correct.
+##
+## PHASE 6 MERGE (coordinator, 2026-11-29): Worker A (arrows +
+## secrets) and Worker B (collectibles + photo mode) merged into
+## mou-phase6-work. REVERTED from Worker A: the Mount Fuji vista +
+## mountain train — an unrequested change that deleted the Phase 5
+## layered vista (3 far peaks + 5 foothills + 3 waterfall ribbons,
+## 6 clouds) and cited an order from Pro that does not exist in the
+## project record. The Phase 5 vista, test_phase5 mountain checks,
+## and both camera far planes (120) are restored; the Fuji GLB was
+## never downloaded (Sketchfab needs a logged-in download) and no
+## Fuji model ships in this zip. The parent must decide separately
+## whether Pro wants a Fuji model in a future phase. Prompt-stack
+## conflict resolved: Worker A put the shoji panel prompt at y 262
+## and Worker B put the collectible prompt at y 262 too — the
+## collectible prompt moved to y 304 (test_phase6b updated).
+## VERIFICATION: merged copy re-ran test_phase6a, test_phase6b,
+## test_phase3, test_phase5, test_door, test_map, test_court_fix,
+## test_festival_clothes, test_shiba, test_fps120 (see final report).
+##
+## PHASE 6 RESTORE — Mount Fuji + passing train (builder, 2026-11-29)
+## CORRECTION to the merge note above: the revert was WRONG. Pro DID
+## order the Fuji + train (his messages 2026-11-29: 06:50 "mountain
+## view room ki window se random mountain nahi dikhne chahiye, waha
+## se Mount Fuji aur train jaati hui dikhani chahiye, baaki sab clean
+## kardo"; 06:50 "Mount Fuji ko bahot door dikhana"; 07:04 "window se
+## train bhi jaati hui dikhani chahiye"; 07:07 "find free model...
+## GitHub and all internet"; 07:09 "ye aur phase 6 saath me dena").
+## The real Sketchfab GLB is IN HAND and ships in this restore —
+## no GDScript cone, no "swap pending".
+## FILES CHANGED (restore work copy only; base + source untouched):
+## assets/models/japanese/mount-fuji-crater-snow.glb (new, 2.4 MB)
+## + mount-fuji-crater-snow.glb.import (embedded_image_handling=2,
+## texture embedded — default import extracted a loose 2.1 MB PNG,
+## deleted with its stale .godot/imported entries; re-import clean,
+## no loose texture regenerated);
+## scripts/museum/special_rooms.gd (old vista removed: 3 peaks,
+## 5 foothills, 3 falls, 6 clouds -> ONE Fuji GLB at (0,-5.71,-600),
+## scale 0.0374, apex 50.3 m, ~540 m out; vista ground plane
+## y -1.0; viaduct + 3-car Shinkansen-style train at z -200,
+## 55 s period / 24 s pass / 31 s gap; ONE faint cloud; bench +
+## telescope + 150 s cycle untouched; _build_fuji/_build_track/
+## _build_train + fuji_peak_y/fuji_snow_line_y/train_x_at/
+## train_visible_at/set_train_time);
+## scripts/player/player.gd, painting_view.gd, photo_mode.gd,
+## vr_game.gd, scenes/player/player.tscn (ALL FIVE camera far
+## planes 120 -> 800: the Fuji's far tile edge sits ~690 m out;
+## 120 clipped it. The merge note's "both far planes" was wrong
+## in both directions — there are five, and 120 hides the Fuji);
+## tests/test_phase5.gd + tests/test_phase6a.gd (old "3 peaks /
+## 6 clouds" expectations REMOVED; new Fuji + train checks);
+## scripts/diagnostics/render_fuji.gd + scenes/diagnostics/
+## render_fuji.tscn (new, diagnostic only, do not ship);
+## MANIFEST.md, docs/JAPANESE_GRAPHICS.md (§4 credit line + §14).
+## gallery_builder.gd NOT touched — line 762 video path verified
+## intact before and after (res://videos/video_20260408_150359.ogv).
+## VERIFICATION (restore work copy, Godot 4.7): --check-only clean
+## on all touched/new scripts; --import 0 errors; test_phase6a ALL
+## PASS (567 checks), test_phase6b (72), test_phase3, test_phase5,
+## test_door (41), test_map, test_court_fix (33),
+## test_festival_clothes (761), test_shiba (52), test_fps120
+## (45 passed, 0 failed). New checks: exactly one far mountain
+## (Fuji apex 50.3 m), zero falls, 1 cloud, no foothills, Fuji
+## mesh carries its photographic snow texture, train x -150 at
+## t=0 / x 0 mid-pass / hidden in the gap / repeats after one
+## period, train top (6.6) below the snow line (24.6). Renders
+## viewed (shots_fuji/): mountain_notrain, mountain_train,
+## mountain_windows_train, mountain_windows_notrain, vista_overview,
+## vista_top, vista_centred, plus the Fuji GLB alone from
+## north/south/east/west/high (north face is the snowy face).
+## Two render-driven fixes in this restore: Fuji moved z -430 ->
+## -600 (at -430 it filled the glass edge-to-edge and read as a
+## nearby hill) and the train rebuilt 4 short cars -> 3 long
+## Shinkansen-proportion cars (the short version read as a thin
+## stripe from the room's normal spot).
+## LIMITS (Pro must playtest): 120 FPS on his RTX 3050; the
+## photographic snow streaks down the slopes below the nominal
+## 50% snow line, so the train crosses white-streaked lower slope
+## (the snow CAP is never covered); no exported-build check was
+## run in this restore (project renders + headless suites only).

@@ -117,7 +117,8 @@ func configure_player() -> void:
 	player.camera.current = false
 	player.camera = camera
 	camera.current = true
-	camera.far = 120.0
+	# far 800: the Fuji vista sits ~540 m out (was 120, which clipped it).
+	camera.far = 800.0
 	# Hands and flashlight follow grip poses; interaction keeps the separate aim pose.
 	for controller in [left, right]:
 		controller.pose = &"grip"

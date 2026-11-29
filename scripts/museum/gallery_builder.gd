@@ -1052,6 +1052,15 @@ func build(index: int, seed_value: int, sun_direction: Vector3) -> Node3D:
 	# secret library, festival realm, mountain room). Gated by its
 	# own ENABLED flag; installed after the realms.
 	preload("res://scripts/museum/special_rooms.gd").install(wing, plan)
+	# Phase 6 — directional arrows + the second secret room (the
+	# shoji alcove in the Sculpture Hall). Gated by their own
+	# ENABLED flags; installed after the special rooms.
+	preload("res://scripts/museum/direction_arrows.gd").install(wing, plan)
+	preload("res://scripts/museum/hidden_alcove.gd").install(wing, plan)
+	# Phase 6 — collectibles (10 markers: library pedestals + chest
+	# + atrium + one per realm). Gated by its own ENABLED flag;
+	# installed after the special rooms so the library spots exist.
+	preload("res://scripts/museum/collectibles.gd").install(wing, plan)
 	wing.set_meta("geometry",geometry); wing.set_meta("plan",plan); wing.set_meta("photo_slots",slots)
 	wing.set_meta("layout_variant",plan.variant)
 	wing.set_meta("window_count",plan.windows.size())
