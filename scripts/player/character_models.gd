@@ -50,8 +50,17 @@ const FEMALE_HEIGHT := 1.68
 const MODEL_DIRS := ["res://assets/models/characters/"]
 const FestivalClothes = preload("res://scripts/player/festival_clothes.gd")
 
-static func build_avatar(gender: String) -> Node3D:
-	var imported := _load_exported(gender)
+## `outfit` is "" (read Settings "character.outfit": "modern" /
+## "festival" / "kimono", default "festival") or one of those three
+## values explicitly — the tests pass it explicitly so they do not
+## depend on the settings autoload. GLB avatars are dressed per the
+## outfit; the GDScript fallback characters ALWAYS wear festival
+## wear (their happi / yukata are built into _build_male /
+## _build_female and there is no second fallback outfit — see
+## _setup_glb_avatar).
+static func build_avatar(gender: String, outfit := "") -> Node3D:
+	var want_outfit := outfit if outfit != "" else _outfit_setting()
+	var imported := _load_exported(gender, want_outfit)
 	if imported != null:
 		return imported
 	var avatar := Node3D.new()
@@ -61,6 +70,14 @@ static func build_avatar(gender: String) -> Node3D:
 	else:
 		_build_male(avatar)
 	return avatar
+
+## The outfit from Settings, sanitised to a known value. The
+## GameSettings static defaults carry the schema default
+## ("festival") even before the autoload's _ready runs, so this is
+## safe from bare SceneTree tests too.
+static func _outfit_setting() -> String:
+	var v := str(GameSettings.value("character.outfit"))
+	return v if v in ["modern", "festival", "kimono"] else "festival"
 
 ## Hide the parts that would sit inside the first-person camera (head and
 ## hair) while keeping the body visible when the player looks down.
@@ -95,7 +112,7 @@ static func set_cast_shadows(avatar: Node3D, enabled: bool) -> void:
 	for node in avatar.find_children("*", "MeshInstance3D", true, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-static func _load_exported(gender: String) -> Node3D:
+static func _load_exported(gender: String, outfit := "festival") -> Node3D:
 	for directory in MODEL_DIRS:
 		for extension in ["glb", "gltf", "obj"]:
 			var path := "%s%s.%s" % [directory, gender, extension]
@@ -114,7 +131,7 @@ static func _load_exported(gender: String) -> Node3D:
 			wrapper.add_child(inner)
 			inner.add_child(model)
 			_normalize_imported(inner, model, MALE_HEIGHT if gender == "male" else FEMALE_HEIGHT)
-			_setup_glb_avatar(wrapper, inner, model, gender)
+			_setup_glb_avatar(wrapper, inner, model, gender, outfit)
 			return wrapper
 	return null
 
@@ -134,7 +151,17 @@ static func _load_exported(gender: String) -> Node3D:
 ##     the built characters use. (A BoneAttachment3D was tried first and
 ##     rejected: its own transform is ignored in this Godot build, so
 ##     the frame ended up above and behind the hand.)
-static func _setup_glb_avatar(wrapper: Node3D, inner: Node3D, model: Node3D, gender: String) -> void:
+##   - Outfit (Phase 4, Settings "character.outfit"): "modern"
+##     skips the festival dressing entirely, so the original
+##     CharacterCreator garments show; "festival" applies
+##     FestivalClothes as before; "kimono" applies the kimono
+##     variant (longer hem, different palette). The outfit applies
+##     when the avatar is (re)built — changing the setting live
+##     does NOT re-dress the current avatar; re-pick the character
+##     (HUD CHARACTER button -> player.switch_character) to apply
+##     it. The fallback (pivot) characters are NOT re-dressed:
+##     they always wear festival wear.
+static func _setup_glb_avatar(wrapper: Node3D, inner: Node3D, model: Node3D, gender: String, outfit := "festival") -> void:
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton == null:
 		return
@@ -151,7 +178,16 @@ static func _setup_glb_avatar(wrapper: Node3D, inner: Node3D, model: Node3D, gen
 	# Festival (matsuri) clothes: the original Cloth_* meshes are
 	# hidden and GDScript-built happi / yukata pieces are attached to
 	# the skeleton bones (see festival_clothes.gd).
-	FestivalClothes.apply_to_glb_avatar(wrapper, model, gender)
+	match outfit:
+		"modern":
+			# Original GLB garments stay visible: nothing hidden,
+			# no Festival pieces, no "festival_clothes" meta (so
+			# show_all_parts leaves the garments alone).
+			wrapper.set_meta("character_outfit", "modern")
+		"kimono":
+			FestivalClothes.apply_to_glb_avatar(wrapper, model, gender, "kimono")
+		_:
+			FestivalClothes.apply_to_glb_avatar(wrapper, model, gender, "festival")
 	# A HandAnchor (plain Node3D) where a taken photo frame is held.
 	# It is NOT a BoneAttachment3D: in this Godot build the attachment's
 	# own transform is ignored — its global basis is always the hand

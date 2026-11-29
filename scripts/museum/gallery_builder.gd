@@ -759,7 +759,7 @@ func install_tv_room() -> void:
 	# Large central screen on the east wall, facing west into the room.
 	# Same TV code, scaled 1.5x: 2.4 m x 1.35 m of screen.
 	var main := TV.new()
-	main.setup("TV Room Main Screen", room_name, "", Vector3(rect.end.x - 0.12, 1.6, cz), -PI / 2)
+	main.setup("TV Room Main Screen", room_name, "res://videos/video_20260408_150359.ogv", Vector3(rect.end.x - 0.12, 1.6, cz), -PI / 2)
 	main.scale = Vector3(1.5, 1.5, 1.5)
 	wing.add_child(main)
 	var wall_tvs := [

@@ -777,3 +777,152 @@ on the GDScript fallback characters. Verified by renders
 fallback): side views show a visible waist pinch and slim
 hanging sleeves, no disc. test_festival_clothes ALL PASS
 (556 checks).
+
+## 12. Phase 5 — six special environments (2026-11-28)
+
+`scripts/museum/special_rooms.gd` (new, `SpecialRooms.install(wing, plan)`,
+called from `gallery_builder.build()` after the realms install) +
+`tests/test_phase5.gd` (new, 56 checks) + six gold teleport
+destinations in `scripts/museum/teleport_map.gd` (+ a `_bounds` merge
+for the annex, converted through `_global_point` so mirrored wings
+land correctly). Everything GDScript-built except the festival
+lanterns (Phase 1 GLBs already in the repo: red-lantern-sophie-kim,
+CC-BY, and hanging-lantern-kay-lousberg, CC0). No Quaternius, no
+Mixamo, no RenderPeople, no house model, no scans, no multiplayer.
+No ReflectionProbe anywhere in the annex — reflections are faked
+(metallic low-roughness + emissive + mirrored geometry).
+
+### 12.1 Layout (wing-local, south annex off the Eternal Gate)
+
+Walkway x -2..2, z -31..-56, stone slab top y 0 (the tunnel floor,
+z -12..-31, meets the gate ramp foot, so the walkway proper starts
+at -31 — no two top faces ever overlap). 5.1 Sakura Tunnel
+x -3.5..3.5, z -12..-31: reflective low-roughness stone floor,
+trellis walls + arch beams + blossom canopy, 12 GDScript cherry
+trees (6/side), GPUParticles3D petals (90, 45 at 120 FPS) with a
+wind drift, 3 pink lights. 5.2 Infinity Mirror Room x -20..-6,
+z -32..-44: 4 metallic (1.0) / roughness-0.08 panels, 2 rows of 5
+glowing orbs + dimmer reflection discs on the reflective floor,
+gold inlay, 2 cool lights (energy 1.1). 5.3 Underwater Exhibition
+x -20..-6, z -46..-58: glass tunnel x -15..-11, z -47..-57 (east
+glass wall has a gap aligned with the room door), water volumes
+either side, 5 GDScript koi (japanese_theme pattern, enlarged
+with a faint self-glow so they read through glass + water),
+10 aquatic plants, pulsing emissive caustic strips lying on the
+tunnel floor, bubbles, 4 blue lights (2 water + 2 tunnel cyan).
+5.4 Ancient Secret Library x 6..20, z -32..-44: 7 tall (3.4 m)
+bookshelves, scroll table, 2 ladders, 3 display-only artifact
+pedestals (Phase 6 owns collectibles — nothing here is pickable),
+warm lights + spot. 5.5 Festival Realm x 6..20, z -48..-58
+(10 m deep, see 12.2): 10 lanterns (6 chochin + 4 hanging GLBs,
+lights on 3 only), 3 food stalls (counter + striped awning +
+takoyaki/dango goods), paper-ornament strings, evening lighting.
+5.6 Mountain Observation Room x -6..6, z -58..-70: three big
+glass panes in the south wall (sill + header + pillars), 3
+distant mountains (26-36 m, snow-capped) + 5 near foothills
+(5-7 m, 16-24 m past the glass) + 3 translucent waterfall
+ribbons on the far peaks, 6 drifting cloud blobs, a slow LOCAL
+sunrise/day/sunset/dusk cycle of the room's own light + a thin
+sky-tint strip under the ceiling (global sun untouched; full
+day/night is Phase 7). A bench + a telescope on a floor stand.
+
+### 12.2 Two geometry decisions worth knowing
+
+- The concealed room (4x4 m, x 11..15, z -44..-48) juts into the
+strip between the library and the festival room, so the festival
+room is 10 m deep (z -48..-58, not -46..-58) and its north wall
+(z -48) has a gap x 11..15 that the concealed room's own south
+wall fills exactly. The pocket is whole, sealed from the festival
+side, and entered only through the library's north-wall doorway.
+- There IS ground under the annex: the woodland terrain
+(`WoodlandGround`, a collidable trimesh, `outdoor_terrain.gd`)
+runs under the museum and past it at y ≈ -0.18, so a step off
+the walkway lands on grass 0.18 m below, not a void. The
+guard rails still keep players on the path, and the strips
+between the room pairs (west z -44..-46, east z -44..-48) are
+sealed with filler walls + ceiling slabs (`_gap_seals()`), so no
+side of any room looks into a hole. The concealed room's
+sliding bookshelf is a real mechanism: E within 3 m toggles a
+1.2 s tween sliding the 4 m shelf 3.2 m east (AnimatableBody3D
+collider rides with it); closed it blocks the doorway, open it
+clears it. There is no on-screen prompt for it yet (Phase 6 UI).
+- Sign plaques face the room's approach axis and the billboarded
+label sits on the approach side (`_sign(..., facing, side)`).
+The first build had every plaque thin in z: from an east/west
+door the board read as a brown slab across the text (or hid it),
+and the concealed room's billboard leaked through its south
+wall into the festival room. Fixed by rotating the plaques and
+moving the pocket's sign to its north wall, greeting entrants.
+- Library shelves: the back panel sits on local -x/-z, so the
+east and south shelves showed their backs to the room. They are
+now flipped 180° (`flip` in `_bookshelf()`); west shelves and
+the sliding bookshelf were already correct.
+- Mountain vista, two attempts: the 2.8 m windows show only a
+~6 m band at 25 m, so the far peaks read as a flat dark wall
+above a lawn. First fix put 4-6 m foothills 4-8 m past the
+glass — a cone that close fills the whole window as one flat
+green face. Final: 5-7 m foothills 16-24 m out, so a whole cone
+(peak + slopes + sky above) fits the window, with the far peaks
+as the dark band behind them. The near hills read as forested
+knolls rather than craggy mountains — accepted, see 12.4.
+
+### 12.3 Verification (Godot 4.7 headless, work copy, 2026-11-28)
+
+`--check-only` clean on all touched/new scripts; `--import`
+0 errors. `tests/test_phase5.gd` ALL PASS 56/56 after the
+render fixes (walkway continuity 22 floor samples, all five
+doorways open with solid walls beside them, all six teleport
+destinations on-panel, signature pieces per room, shelf
+closed-blocks / open-clears / returns-to-closed, zero
+ReflectionProbes). Two bugs found by the first test run and
+fixed in the same pass: rail segments listed south-to-north
+gave a negative BoxShape3D size (length is now `absf`), and
+bookshelf spine strips passed a `Color` where a `Material` was
+expected (now wrapped in `_mat()`). Exported-build renders of
+every room were captured under `captures/phase5/`
+(diagnostic-only, NOT for the zip) and viewed — first pass
+found the sign, shelf, underwater-darkness, mirror-darkness
+and mountain-vista defects listed in 12.2; the fixed poses
+were re-rendered and viewed again (tunnel_north, mirror,
+mirror2, underwater_corridor, underwater_glass, library,
+library_shelf, concealed, festival, festival_stalls, mountain,
+mountain_windows, underwater_corridor again). Regression
+re-runs in the same copy, final: test_phase5 56/56,
+test_phase3 49/49, test_phase2 54/54, test_fps120 45/45,
+test_festival_clothes 736/736, test_court_fix 33/33 — all
+ALL PASS. Two environment notes: (1) test_phase2 failed twice
+on its 60 s manager-init budget while the other worker's Godot
+was running concurrently — manager init takes 60-90 s on this
+loaded VM, so the 60 s budget is marginal under contention; it
+passed 54/54 on a quiet copy. (2) `~/.local/share/godot/` is
+root-owned, so Godot as this user cannot open its log file and
+crashes at startup (signal 11); all verification runs used
+`XDG_DATA_HOME=/tmp/xdg-data`. A parallel render also died
+once (bus error, exit 135, after a PNG save failed) while the
+other worker rendered at the same time — renders must stay
+one at a time on this VM.
+
+### 12.4 Honest limits (Pro must playtest these on Kali)
+
+- The mirror room's "infinity" is a fake (panels + orbs +
+reflection discs); it reads as deep perspective from the doorway
+but there is no true reflected geometry.
+- The sunrise/sunset state is a 150 s local loop of one light +
+one tint strip; it does not move the sun, sky, or any other room.
+- The bookshelf has no prompt pill and no sound; E also reaches
+the player's generic interact handler, which no-ops there.
+- Headless llvmpipe renders cannot measure real FPS; the annex
+adds ~700 meshes + 21 OmniLights + 1 SpotLight per wing and the
+mirror / underwater rooms were not frame-timed on real hardware
+— the 120 FPS verdict needs Pro's playtest with the F9 counter.
+- The near foothills read as forested knolls, not craggy
+mountains; the far snow-capped peaks are the dark band behind
+them. The caustic strips read as glowing floor inlays rather
+than true caustics. Billboarded room signs read very large up
+close (notably "The Hidden Nook" inside the 4 m pocket).
+- Room roofs are flat single-colour slabs — visible from the
+floating islands and any aerial view, but never designed to be
+seen from gameplay height.
+- The male.glb import error (`res://.godot/imported/male.glb-…
+.scn` cannot be opened) appears in this work copy's test runs
+and belongs to the Phase 4 character work, not Phase 5.

@@ -1133,3 +1133,150 @@ south wall is real and correct, and no wall change was needed.
   tests/test_festival_clothes.gd, tests/test_court_fix.gd
   (new), MANIFEST.md, docs/JAPANESE_GRAPHICS.md.
   Diagnostic-only scripts/renders stay in the work copy.
+
+## Phase 4 + Phase 5 (2026-11-28, one cumulative zip)
+
+- Phase 4 audit first, before building: most of Phase 4
+  already existed. Male/female are real CC0 CharacterCreator
+  GLBs (53-bone rig, 12 clips, embedded PBR textures, loader
+  scales to 1.78/1.68 m); the GDScript fallback characters
+  are detailed (v5 faces/hands, PUBG-like proportions);
+  festival clothes were just reworked; Momo the Shiba
+  (GDScript-built) already had idle/walk/sit/sleep/pet/
+  follow + obstacle avoidance. Only genuine gaps were built.
+- Phase 4 Shiba (scripts/animals/shiba_inu.gd, 525 -> 868
+  lines; new tests/test_shiba.gd, 52 checks): RUN gait
+  (swing 0.5 -> 0.8 above 1.2 m/s + forward pitch), SNIFF
+  state (head down ~2-4 s), BARK visual-only (head bobs +
+  hop, tail stiff; NO audio — no bark sound file exists),
+  PLAY state (play-bow, fast wag, hops/circle), GARDEN
+  EXPLORATION (second wander zone in the Garden Lounge
+  court via the garden gate, legs validated; rest/sleep
+  stay at the entrance mat), guaranteed RETURN-TO-REST on
+  follow expiry, shift_origin rebase fix (wander rects now
+  move too), blink + ear twitch, silhouette softening
+  (cheeks, haunches, chest ruff). Still GDScript
+  primitives: the spec's "real model + rig" requirement
+  cannot close without a licence-clean rigged Shiba, and
+  none exists (Quaternius blocked). Garden trips are proven
+  in the test arena, not yet in the live museum — the
+  playtest decides.
+- Phase 4 humans: rotating idle set (idle/idle_breathe/
+  idle_fidget/idle_look picked on entering idle); fall clip
+  after 0.3 s airborne; strafe_left/right + walk_back wired
+  to the movement direction (player.gd passes input_dir);
+  blink (Eyelashes Y-scale fake, 2-6 s timer, 120 ms);
+  look-at (head + neck_01 additive, clamped +-25 deg,
+  during the I-inspect emote). Jaw/lips NOT buildable (no
+  jaw bone, no morph targets, Teeth is one mesh) — left out.
+  Outfit setting "character.outfit" (settings_schema.gd):
+  modern / festival / kimono, default festival; Settings UI
+  generates the dropdown from the schema; applies on avatar
+  (re)build (re-pick via the CHARACTER button); fallback
+  characters always wear festival. Kimono reuses the yukata
+  builder (longer hem, male dark indigo, female deep red).
+  Also fixed a latent bug: _resolve() wiped any emote
+  requested before the driver's first step() — emotes now
+  survive first resolution.
+- Texture cleanup correction: the ~50 loose character
+  textures were NOT dead weight — the .glb.import files
+  used embedded_image_handling=1 (extract), so the imported
+  .scn depended on them and deleting them broke GLB loading
+  (138 failures). Fixed by setting both .glb.import files to
+  embedded_image_handling=2 (embed; .scn 1.47 MB -> 11.1 MB),
+  then deleting the 80 loose files (40 textures + 40
+  .import). The zip MUST include the two .glb.import
+  changes, and Kali must reimport once (--import); never
+  copy this VM's .godot/ folder. If the .import change is
+  ever reverted, the 80 files must be restored.
+- Garment fix (defects the Phase 4 renders exposed):
+  the inspect lean pitched the torso BACKWARD (avatar
+  rotation.x +0.18) and the lower robe segments rode
+  spine_03, so they swung away from the body at the waist
+  (skin patches, obi separation). Fixed: INSPECT_LEAN
+  0.18 -> -0.18 (GLB driver + fallback emotes.gd, same bug),
+  lower robe segments re-attached spine_03 -> spine_01
+  (hips), female skirt flare widened (bottom r 0.24 -> 0.28,
+  scale.z 0.72 -> 0.80) so the strafe stride no longer pokes
+  thighs through the skirt; hachimaki +0.03 (was at eye
+  level), female under-robe -0.02. The inspect is now a
+  deep forward bow (~20 deg); if Pro finds it too deep, the
+  knobs are INSPECT_LEAN and the spine_03 delta. Blink is
+  verified by trigger + numeric scale, not visibly in a
+  still at third-person distance.
+- Phase 5 special environments (new
+  scripts/museum/special_rooms.gd, ~1070 lines, installed
+  from gallery_builder.build() after the realms; new
+  tests/test_phase5.gd, 56 checks). All six sit in a south
+  annex off the Eternal Gate (walkway x -2..2, z -12..-56,
+  stone, collision continuous from the gate ramp), each
+  with its own floor/walls/ceiling + collision, and all six
+  on the teleport map as gold buttons (teleport_map.gd
+  bounds grown to x -24..24, z -72..0). Correction: there
+  IS ground under the annex — woodland terrain at y ~ -0.18
+  — so stepping off the walkway lands on grass, not a void.
+  5.1 Sakura Tunnel (x -3.5..3.5, z -13..-31): 12 cherry
+  trees, trellis + canopy, petals (90; 45 at 120 FPS),
+  pink lights; the gate's hero tree stands mid-tunnel.
+  5.2 Infinity Mirror Room (x -20..-6, z -32..-44): 4
+  metallic panels, glowing orbs + reflection discs, gold
+  cross inlay — ZERO ReflectionProbes, reflections entirely
+  fake. 5.3 Underwater Exhibition (x -20..-6, z -46..-58):
+  glass tunnel, 5 GDScript koi, 10 plants, pulsing caustic
+  strips, bubbles, blue lights. 5.4 Ancient Secret Library
+  (x 6..20, z -32..-44): 7 tall shelves, scrolls, ladders,
+  3 display-only artifact pedestals; concealed 4x4 m room
+  (x 11..15, z -44..-48) with a WORKING sliding bookshelf
+  (E within 3.0 m, 1.2 s tween, collider rides along) — no
+  prompt pill/sound yet. 5.5 Festival Realm (x 6..20,
+  z -48..-58): 10 lanterns (6 chochin CC-BY + 4 hanging
+  CC0), 3 food stalls, paper ornaments, evening lights.
+  5.6 Mountain Observation Room (x -6..6, z -58..-70):
+  panoramic south windows, 3 far snow peaks + 5 near
+  foothills + 3 waterfall ribbons, 6 drifting clouds,
+  bench + telescope; sunrise/sunset is a 150 s LOCAL loop
+  of one light + one sky-tint strip only (global sun
+  untouched; full weather is Phase 7). The annex adds ~700
+  meshes + 21 OmniLights + 1 SpotLight per wing; the 120
+  FPS verdict needs Pro's playtest with the F9 counter.
+- Verified (coordinator re-ran in the work copy):
+  test_shiba 52/52, test_festival_clothes 761/761,
+  test_phase5 56/56, test_phase3 49/49, test_phase2 54/54,
+  test_fps120 45/45, test_court_fix 33/33; --check-only
+  clean; --import 0 errors. Exported-build renders viewed:
+  Shiba poses, all three outfits, inspect before/after,
+  strafe before/after, all six Phase 5 rooms.
+- Zip: mou-phase4-5.zip, diff vs mou-courtfix-work.
+  Files: scripts/animals/shiba_inu.gd,
+  scripts/player/glb_character.gd, scripts/player/player.gd,
+  scripts/player/character_models.gd,
+  scripts/player/festival_clothes.gd,
+  scripts/player/emotes.gd, scripts/settings/settings_schema.gd,
+  scripts/settings/menu_settings.gd,
+  scripts/settings/settings_loader.gd,
+  assets/models/characters/male.glb.import,
+  assets/models/characters/female.glb.import,
+  scripts/museum/special_rooms.gd (new),
+  scripts/museum/gallery_builder.gd,
+  scripts/museum/teleport_map.gd,
+  tests/test_shiba.gd (new), tests/test_phase5.gd (new),
+  tests/test_festival_clothes.gd, MANIFEST.md,
+  docs/JAPANESE_GRAPHICS.md. NOT in the zip: diagnostic
+  render scripts/scenes, captures/, .godot/, .uid files.
+  Kali must also `git rm` the 80 deleted loose texture
+  files under assets/models/characters/ (list in the
+  delivery message) — unzip alone cannot delete them.
+  Applies ON TOP of the courtfix zip (not yet applied by
+  Pro; courtfix applies on top of the Phase 3 fix zip,
+  commit 8c84413).
+- Post-build fixes (coordinator's render review): the
+  mountain vista first rendered as flat green cylinders
+  filling the windows — foothills are now tapered cones
+  with snow caps, pushed to 24-30 m past the glass, far
+  peaks shrunk and pushed out, so the view is layered
+  (sky, clouds, far peaks, cones, meadow). The concealed
+  room's sign was 55% too big for the 4 m pocket — shrunk
+  via a new text_scale param on _sign(). A hanging lantern
+  blocked the festival sign — moved 1.0 m north. All three
+  re-rendered and re-viewed; test_phase5 57/57 after the
+  fixes.
